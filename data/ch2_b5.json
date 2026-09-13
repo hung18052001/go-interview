@@ -1,0 +1,301 @@
+{
+  "chapter": 2,
+  "batch": "b5-patterns-pitfalls",
+  "questions": [
+    {
+      "type": "mc",
+      "topic": "loop variable 1.22",
+      "difficulty": "hard",
+      "q": "Với Go 1.22+ (go.mod ghi go 1.22), chương trình sau in ra gì?",
+      "code": "package main\n\nimport (\n\t\"fmt\"\n\t\"sync\"\n)\n\nfunc main() {\n\tvar wg sync.WaitGroup\n\tvals := make([]int, 0, 3)\n\tvar mu sync.Mutex\n\tfor i := 0; i < 3; i++ {\n\t\twg.Add(1)\n\t\tgo func() {\n\t\t\tdefer wg.Done()\n\t\t\tmu.Lock()\n\t\t\tvals = append(vals, i)\n\t\t\tmu.Unlock()\n\t\t}()\n\t}\n\twg.Wait()\n\tsum := 0\n\tfor _, v := range vals {\n\t\tsum += v\n\t}\n\tfmt.Println(sum)\n}",
+      "options": [
+        "Luôn in 3",
+        "Luôn in 9",
+        "Luôn in 0",
+        "Kết quả không xác định (data race), thường là 9 nhưng có thể khác"
+      ],
+      "answer": 0,
+      "explain": "Từ Go 1.22, mỗi vòng lặp tạo bản sao MỚI của biến i, nên mỗi goroutine capture đúng giá trị 0, 1, 2 của lần lặp tương ứng. vals sẽ chứa hoán vị của {0,1,2}, tổng luôn = 0+1+2 = 3 bất kể thứ tự. Ở Go <1.22 thì i được chia sẻ và sau vòng lặp thường bằng 3, nên nhiều goroutine append 3 -> tổng có thể tới 9. Vì đã có mutex bảo vệ vals nên không có race trên slice; đáp án D sai về race. Đáp án đúng là 3.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "loop variable gating by go.mod",
+      "difficulty": "expert",
+      "q": "Một file được biên dịch bằng toolchain Go 1.25, nhưng go.mod của module ghi `go 1.21`. Ngữ nghĩa biến vòng lặp nào được áp dụng, và điều gì có thể ghi đè nó?",
+      "code": "",
+      "options": [
+        "Ngữ nghĩa MỚI (per-iteration), vì compiler là 1.25; không thể ghi đè",
+        "Ngữ nghĩa CŨ (biến dùng chung), vì gating theo go directive trong go.mod (1.21 < 1.22); có thể ghi đè per-file bằng dòng //go:build go1.22",
+        "Luôn dùng ngữ nghĩa mới nếu đặt GOEXPERIMENT=loopvar, ngược lại luôn cũ",
+        "Lỗi biên dịch vì compiler 1.25 không hỗ trợ go 1.21 trong go.mod"
+      ],
+      "answer": 1,
+      "explain": "Thay đổi loopvar 1.22 được kiểm soát theo language version trong go.mod (per-module), KHÔNG theo phiên bản compiler. go.mod ghi go 1.21 nên áp dụng ngữ nghĩa cũ (biến dùng chung). Có thể ghi đè trên từng file bằng //go:build go1.22 (nâng lên) hoặc //go:build go1.21 (hạ xuống). Toolchain mới vẫn build được module khai báo go version cũ nên D sai; GOEXPERIMENT chỉ là cơ chế preview ở 1.21 nên C sai.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "worker pool - close results",
+      "difficulty": "hard",
+      "q": "Đoạn worker pool sau bị lỗi gì?",
+      "code": "func run(jobs []int) []int {\n\tjobCh := make(chan int)\n\tresCh := make(chan int)\n\tvar wg sync.WaitGroup\n\tfor w := 0; w < 4; w++ {\n\t\twg.Add(1)\n\t\tgo func() {\n\t\t\tdefer wg.Done()\n\t\t\tfor j := range jobCh {\n\t\t\t\tresCh <- j * j\n\t\t\t}\n\t\t}()\n\t}\n\tgo func() {\n\t\tfor _, j := range jobs {\n\t\t\tjobCh <- j\n\t\t}\n\t\tclose(jobCh)\n\t}()\n\twg.Wait()\n\tclose(resCh)\n\tvar out []int\n\tfor r := range resCh {\n\t\tout = append(out, r)\n\t}\n\treturn out\n}",
+      "options": [
+        "Không lỗi gì, chạy đúng và trả về đủ kết quả",
+        "Deadlock: wg.Wait() chặn mãi vì worker block khi gửi vào resCh không ai nhận, nên wg.Done() không bao giờ chạy",
+        "Panic: close(resCh) hai lần",
+        "Data race trên biến out"
+      ],
+      "answer": 1,
+      "explain": "resCh không có buffer và KHÔNG có ai đọc trước wg.Wait(). Worker gửi resCh <- ... sẽ block, không thoát vòng for-range, nên wg.Done() không chạy -> wg.Wait() chặn vĩnh viễn -> deadlock (thường runtime báo 'all goroutines are asleep - deadlock!'). Cách đúng: đặt wg.Wait()+close(resCh) trong một goroutine riêng, rồi range resCh ở goroutine chính; như vậy việc đọc resCh diễn ra song song với ghi.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "worker pool - close results đúng cách",
+      "difficulty": "hard",
+      "q": "Mẫu chuẩn để đóng channel results của worker pool một cách an toàn là gì?",
+      "code": "",
+      "options": [
+        "Cho mỗi worker tự gọi close(resCh) khi xong vòng lặp của mình",
+        "Gọi close(resCh) ngay sau vòng for tạo worker, trước khi gửi jobs",
+        "Chạy `go func(){ wg.Wait(); close(resCh) }()` sau khi Add đủ worker, rồi consumer range resCh ở goroutine khác (thường là main)",
+        "Dùng defer close(resCh) bên trong hàm worker"
+      ],
+      "answer": 2,
+      "explain": "Nguyên tắc: chỉ đóng channel một lần, và chỉ bên GỬI mới đóng. Với N worker cùng gửi vào resCh, không worker nào được tự close (sẽ panic 'close of closed channel' hoặc 'send on closed channel'). Mẫu đúng: một goroutine giám sát gọi wg.Wait() để chờ tất cả worker Done rồi close(resCh) đúng một lần; consumer đọc bằng for range đến khi channel đóng. A, D gây close nhiều lần; B đóng quá sớm khiến worker gửi vào channel đã đóng.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "errgroup WithContext",
+      "difficulty": "hard",
+      "q": "Về errgroup.WithContext, phát biểu nào ĐÚNG?",
+      "code": "g, ctx := errgroup.WithContext(parent)\nfor _, u := range urls {\n\tu := u\n\tg.Go(func() error {\n\t\treturn fetch(ctx, u)\n\t})\n}\nerr := g.Wait()",
+      "options": [
+        "g.Wait() trả về tất cả lỗi được gộp (joined) từ mọi goroutine",
+        "Lỗi non-nil ĐẦU TIÊN sẽ cancel ctx và được g.Wait() trả về; các goroutine khác không bị dừng cưỡng bức mà phải tự quan sát ctx.Done()",
+        "ctx bị cancel chỉ khi tất cả goroutine trả về lỗi",
+        "g.Wait() trả về lỗi CUỐI CÙNG xảy ra theo thời gian"
+      ],
+      "answer": 1,
+      "explain": "WithContext tạo ctx bị cancel khi goroutine đầu tiên trả về lỗi non-nil HOẶC khi tất cả hoàn tất. g.Wait() trả về lỗi non-nil đầu tiên (không phải joined, không phải cuối cùng). Quan trọng: cancel ctx chỉ ra tín hiệu; goroutine đang chạy không bị kill — chúng phải tự kiểm tra ctx.Done() (ví dụ fetch tôn trọng ctx) mới thực sự dừng sớm.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "errgroup SetLimit / Go / TryGo",
+      "difficulty": "expert",
+      "q": "Với errgroup và g.SetLimit(n), hành vi của g.Go(f) và g.TryGo(f) là gì?",
+      "code": "",
+      "options": [
+        "Cả Go và TryGo đều block cho đến khi có slot trống",
+        "Go trả về error nếu đạt limit; TryGo block cho đến khi có slot",
+        "Go BLOCK cho đến khi thêm được goroutine mà không vượt limit; TryGo KHÔNG block, trả về false ngay nếu đã đạt limit (và không chạy f)",
+        "Go và TryGo giống hệt nhau; SetLimit chỉ ảnh hưởng tốc độ"
+      ],
+      "answer": 2,
+      "explain": "SetLimit(n) giới hạn số goroutine đang hoạt động tối đa là n (n âm = không giới hạn). g.Go sẽ BLOCK cho đến khi có thể thêm goroutine mà không vượt limit. g.TryGo chỉ chạy f nếu số goroutine hiện dưới limit, ngược lại trả về false ngay lập tức mà không chạy f. Lưu ý thêm: không được gọi SetLimit khi còn goroutine đang hoạt động.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "errgroup - ghi slice không cần mutex",
+      "difficulty": "hard",
+      "q": "Đoạn sau có an toàn (không data race) khi mỗi goroutine ghi vào một index riêng của slice không?",
+      "code": "results := make([]int, len(inputs))\ng, ctx := errgroup.WithContext(ctx)\nfor i := range inputs {\n\ti := i\n\tg.Go(func() error {\n\t\tv, err := process(ctx, inputs[i])\n\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t\tresults[i] = v\n\t\treturn nil\n\t})\n}\nif err := g.Wait(); err != nil { /* ... */ }",
+      "options": [
+        "An toàn: các goroutine ghi vào các phần tử KHÁC NHAU của slice đã cấp phát sẵn; không cần mutex, và g.Wait() tạo happens-before trước khi đọc results",
+        "Không an toàn: mọi ghi vào cùng một slice header luôn là data race dù khác index",
+        "Không an toàn vì append đồng thời gây race",
+        "An toàn chỉ khi thêm sync.Mutex quanh results[i] = v"
+      ],
+      "answer": 0,
+      "explain": "Ghi vào các phần tử KHÁC NHAU của một slice đã được cấp phát đủ độ dài từ trước là an toàn: mỗi phần tử là một vùng nhớ độc lập, không có hai goroutine chạm cùng địa chỉ. Không dùng append (append thay đổi len/cap dùng chung -> mới race). g.Wait() thiết lập happens-before, đảm bảo mọi ghi hoàn tất và hiển thị trước khi main đọc results. Do đó không cần mutex.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "semaphore - buffered channel",
+      "difficulty": "hard",
+      "q": "Dùng buffered channel làm semaphore để giới hạn song song ở mức 3. Vị trí acquire/release đúng là?",
+      "code": "sem := make(chan struct{}, 3)\nvar wg sync.WaitGroup\nfor _, t := range tasks {\n\twg.Add(1)\n\tgo func(t Task) {\n\t\tdefer wg.Done()\n\t\t// (X) acquire\n\t\tsem <- struct{}{}\n\t\tdefer func() { <-sem }() // release\n\t\thandle(t)\n\t}(t)\n}\nwg.Wait()",
+      "options": [
+        "Sai: buffered channel không giới hạn được số goroutine chạy đồng thời",
+        "Đúng: sem <- struct{}{} chặn khi đã có 3 phần tử trong buffer, giới hạn tối đa 3 handle() chạy đồng thời; defer <-sem giải phóng slot",
+        "Sai: phải release TRƯỚC khi gọi handle(t) để tránh deadlock",
+        "Đúng nhưng chỉ khi channel không có buffer (make(chan struct{}))"
+      ],
+      "answer": 1,
+      "explain": "Buffered channel dung lượng 3 hoạt động như semaphore đếm: gửi struct{}{} thành công tối đa 3 lần; lần thứ 4 block cho đến khi có goroutine <-sem (release). Nhờ đó tối đa 3 handle() chạy song song. defer func(){ <-sem }() release đúng lúc kết thúc. Toàn bộ goroutine vẫn được tạo (leak-free vì có wg.Wait), nhưng số ĐANG chạy handle bị giới hạn. Channel không buffer sẽ giới hạn ở 1, không phải 3.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "goroutine leak - send không ai nhận",
+      "difficulty": "expert",
+      "q": "Hàm sau bị goroutine leak trong tình huống nào?",
+      "code": "func first(ctx context.Context, urls []string) (string, error) {\n\tch := make(chan string) // unbuffered\n\tfor _, u := range urls {\n\t\tu := u\n\t\tgo func() {\n\t\t\tch <- fetch(u) // gửi kết quả\n\t\t}()\n\t}\n\tselect {\n\tcase r := <-ch:\n\t\treturn r, nil\n\tcase <-ctx.Done():\n\t\treturn \"\", ctx.Err()\n\t}\n}",
+      "options": [
+        "Không leak: mọi goroutine đều kết thúc sau khi gửi",
+        "Chỉ leak khi urls rỗng",
+        "Leak: chỉ 1 goroutine gửi thành công (được nhận), các goroutine còn lại block vĩnh viễn tại ch <- ... vì ch unbuffered và không còn ai nhận sau khi hàm return",
+        "Leak chỉ xảy ra khi ctx.Done() kích hoạt trước"
+      ],
+      "answer": 2,
+      "explain": "ch không buffer. Hàm chỉ nhận đúng MỘT giá trị rồi return. Các goroutine khác (và cả goroutine 'thắng' trong nhánh ctx.Done()) sẽ block mãi ở ch <- fetch(u) vì không còn receiver -> rò rỉ goroutine. Cách sửa: dùng buffered channel đủ chỗ (make(chan string, len(urls))) để mọi send không block, hoặc dùng select với ctx trong goroutine gửi, hoặc errgroup + ctx. Đây là dạng leak 'gửi vào channel không ai xử lý'.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "deadlock detection",
+      "difficulty": "hard",
+      "q": "Về thông báo 'fatal error: all goroutines are asleep - deadlock!', phát biểu nào ĐÚNG?",
+      "code": "",
+      "options": [
+        "Runtime phát hiện mọi deadlock, kể cả khi một số goroutine đang kẹt còn goroutine khác vẫn chạy hoặc đang chờ I/O/timer",
+        "Runtime chỉ báo lỗi này khi TẤT CẢ goroutine đều bị chặn (asleep) và không thể tiến triển; nếu còn goroutine bị block trên I/O của hệ thống hoặc có timer đang chạy thì runtime không coi là deadlock",
+        "Đây là panic có thể recover được bằng recover()",
+        "Chỉ xuất hiện khi dùng sync.Mutex, không liên quan channel"
+      ],
+      "answer": 1,
+      "explain": "Bộ dò deadlock của runtime chỉ kích hoạt khi TOÀN BỘ goroutine đều bloc và không cái nào có thể tiến triển. Nếu chỉ vài goroutine bị kẹt còn những goroutine khác vẫn chạy, hoặc có goroutine đang chờ netpoll/syscall/timer, runtime sẽ không kết luận deadlock (vì về lý thuyết có thể được đánh thức). Vì vậy partial deadlock/leak thường KHÔNG bị runtime bắt — cần pprof/goleak. Đây là fatal error, không recover được.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "deadlock - dự đoán",
+      "difficulty": "hard",
+      "q": "Chương trình sau in ra gì / kết thúc thế nào?",
+      "code": "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tch := make(chan int)\n\tch <- 1\n\tfmt.Println(<-ch)\n}",
+      "options": [
+        "In ra 1",
+        "In ra 0",
+        "fatal error: all goroutines are asleep - deadlock!",
+        "Panic: send on nil channel"
+      ],
+      "answer": 2,
+      "explain": "ch là channel unbuffered. Câu ch <- 1 block cho đến khi có receiver, nhưng lệnh nhận <-ch nằm SAU nó trên cùng một goroutine (main) nên không bao giờ chạy tới. Chỉ có mỗi goroutine main và nó bị chặn vĩnh viễn -> runtime báo 'all goroutines are asleep - deadlock!'. Sửa: dùng buffered channel (make(chan int,1)) hoặc gửi trong goroutine khác. Channel không nil nên D sai.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "context cancellation propagation",
+      "difficulty": "hard",
+      "q": "Về propagation của context cancellation, phát biểu nào ĐÚNG nhất?",
+      "code": "ctx, cancel := context.WithCancel(parent)\ndefer cancel()\nchild, _ := context.WithTimeout(ctx, time.Second)\n_ = child",
+      "options": [
+        "Cancel một context con sẽ cancel cả context cha",
+        "Cancel context cha sẽ tự động cancel toàn bộ context con dẫn xuất từ nó; nhưng cancel con KHÔNG ảnh hưởng cha",
+        "Context không lan truyền cancel; mỗi context độc lập",
+        "Bỏ defer cancel() không gây vấn đề gì vì GC sẽ dọn"
+      ],
+      "answer": 1,
+      "explain": "Cancellation lan truyền theo chiều cha -> con: hủy cha (hoặc hết hạn/hủy) sẽ hủy mọi context dẫn xuất bên dưới. Ngược lại hủy con KHÔNG ảnh hưởng cha. Luôn gọi cancel() (thường qua defer) kể cả với WithTimeout để giải phóng tài nguyên/timer và tránh leak — bỏ nó bị go vet cảnh báo 'the cancel function is not used', và context/timer con có thể bị giữ đến khi cha hủy.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "pipeline cancellation - done channel",
+      "difficulty": "expert",
+      "q": "Trong pipeline với done channel để hủy, stage generator sau đã đúng chưa?",
+      "code": "func gen(done <-chan struct{}, nums ...int) <-chan int {\n\tout := make(chan int)\n\tgo func() {\n\t\tdefer close(out)\n\t\tfor _, n := range nums {\n\t\t\tselect {\n\t\t\tcase out <- n:\n\t\t\tcase <-done:\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}()\n\treturn out\n}",
+      "options": [
+        "Sai: thiếu buffer nên luôn deadlock",
+        "Đúng: select giữa out<-n và <-done cho phép goroutine thoát khi done đóng, defer close(out) đảm bảo đóng out; đây là mẫu chuẩn tránh leak khi consumer dừng sớm",
+        "Sai: phải close(done) bên trong gen",
+        "Đúng nhưng chỉ khi out là buffered channel"
+      ],
+      "answer": 1,
+      "explain": "Đây là mẫu pipeline chuẩn (Go blog 'Pipelines and cancellation'). Mỗi lần gửi được bọc trong select với <-done: nếu consumer downstream đóng done vì dừng sớm, stage sẽ nhận từ done và return, defer close(out) chạy để báo hiệu downstream. Nhờ vậy goroutine không bị kẹt ở out<-n khi không còn ai nhận -> tránh leak. done nên được đóng bởi phía consumer/điều phối, không phải trong gen.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "goleak / pprof / go_goroutines",
+      "difficulty": "hard",
+      "q": "Về công cụ phát hiện goroutine leak, phát biểu nào ĐÚNG?",
+      "code": "",
+      "options": [
+        "go.uber.org/goleak chỉ chạy được trên production, không dùng trong test",
+        "go.uber.org/goleak dùng trong test (VerifyNone/VerifyTestMain) để phát hiện goroutine còn sót lại sau test; pprof 'goroutine' profile cho stack của các goroutine đang tồn tại; metric go_goroutines (client_golang) theo dõi số goroutine theo thời gian để phát hiện xu hướng tăng bất thường",
+        "go_goroutines là hàm trong runtime trả về danh sách goroutine",
+        "pprof không thể liệt kê goroutine, chỉ phân tích CPU và heap"
+      ],
+      "answer": 1,
+      "explain": "Ba công cụ bổ sung cho nhau: goleak (uber) dùng trong unit test qua goleak.VerifyNone(t) hoặc goleak.VerifyTestMain(m) để phát hiện goroutine chưa kết thúc; pprof 'goroutine' profile (net/http/pprof hoặc runtime/pprof) in số lượng và stack trace từng goroutine, giúp tìm chỗ block; go_goroutines là metric Prometheus (từ prometheus/client_golang) phản ánh runtime.NumGoroutine() theo thời gian — đường đi lên liên tục là dấu hiệu leak. pprof CÓ hỗ trợ goroutine profile.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "semaphore weighted - x/sync",
+      "difficulty": "expert",
+      "q": "Với golang.org/x/sync/semaphore.NewWeighted(n) và Acquire/Release, điều nào ĐÚNG?",
+      "code": "sem := semaphore.NewWeighted(10)\n// worker: sem.Acquire(ctx, w); defer sem.Release(w)",
+      "options": [
+        "Acquire luôn lấy đúng 1 đơn vị bất kể tham số truyền vào",
+        "Acquire(ctx, w) lấy w đơn vị (weight), block cho đến khi đủ chỗ hoặc ctx bị hủy (trả error nếu ctx hủy); Release(w) phải trả đúng số đơn vị đã lấy; yêu cầu w > n sẽ không bao giờ thành công (chặn/lỗi)",
+        "Release có thể trả số đơn vị bất kỳ, semaphore tự điều chỉnh",
+        "Acquire không nhận context nên không hủy được"
+      ],
+      "answer": 1,
+      "explain": "Weighted semaphore hỗ trợ trọng số: Acquire(ctx, w) cố lấy w đơn vị, block đến khi đủ; nếu ctx bị hủy trước khi lấy được thì trả về lỗi ctx.Err() và KHÔNG lấy. Phải Release đúng số đơn vị đã Acquire (Release nhiều hơn sẽ panic). Nếu yêu cầu w lớn hơn tổng dung lượng n thì Acquire không bao giờ thỏa (trừ khi ctx hủy). Điểm mạnh so với buffered channel là hỗ trợ trọng số và hủy qua context.",
+      "model": ""
+    },
+    {
+      "type": "open",
+      "topic": "worker pool đầy đủ",
+      "difficulty": "expert",
+      "q": "Hãy viết (hoặc mô tả chi tiết) một worker pool hoàn chỉnh cho N công việc với P worker cố định, có: (1) đóng channel results ĐÚNG cách, (2) tôn trọng context để hủy sớm, (3) không leak goroutine. Giải thích vì sao mỗi phần tránh được deadlock/leak.",
+      "code": "",
+      "options": [],
+      "answer": -1,
+      "explain": "",
+      "model": "Mẫu chuẩn:\n\nfunc pool(ctx context.Context, jobs []int, P int) ([]int, error) {\n\tjobCh := make(chan int)\n\tresCh := make(chan int)\n\tvar wg sync.WaitGroup\n\n\t// P worker\n\tfor i := 0; i < P; i++ {\n\t\twg.Add(1)\n\t\tgo func() {\n\t\t\tdefer wg.Done()\n\t\t\tfor j := range jobCh {\n\t\t\t\tselect {\n\t\t\t\tcase resCh <- j * j:\n\t\t\t\tcase <-ctx.Done():\n\t\t\t\t\treturn\n\t\t\t\t}\n\t\t\t}\n\t\t}()\n\t}\n\t// producer\n\tgo func() {\n\t\tdefer close(jobCh)\n\t\tfor _, j := range jobs {\n\t\t\tselect {\n\t\t\tcase jobCh <- j:\n\t\t\tcase <-ctx.Done():\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}()\n\t// closer: chờ mọi worker xong rồi đóng resCh (đúng 1 lần, bởi phía gửi)\n\tgo func() {\n\t\twg.Wait()\n\t\tclose(resCh)\n\t}()\n\t// consumer\n\tvar out []int\n\tfor r := range resCh {\n\t\tout = append(out, r)\n\t}\n\treturn out, ctx.Err()\n}\n\nGiải thích:\n(1) close(resCh) an toàn: chỉ MỘT goroutine closer đóng, và chỉ đóng sau khi wg.Wait() xác nhận mọi worker (phía gửi) đã kết thúc -> tránh 'send on closed channel' và 'close of closed channel'. Việc for range resCh của consumer chạy song song với worker nên worker không bị kẹt khi gửi.\n(2) Context: cả producer và worker đều bọc thao tác gửi trong select với ctx.Done(); khi ctx bị hủy, chúng return, wg giảm về 0, closer đóng resCh, consumer thoát range. Trả ctx.Err() để báo lý do.\n(3) Không leak: mọi goroutine đều có đường thoát rõ ràng (jobCh đóng, hoặc ctx.Done), và không goroutine nào block mãi trên gửi/nhận vì luôn có select với ctx. Số worker cố định = P nên không tạo goroutine vô hạn. Lỗi kinh điển cần tránh: gọi wg.Wait() rồi mới range resCh trên CÙNG goroutine (deadlock vì worker block khi gửi resCh còn main đang chờ wg)."
+    },
+    {
+      "type": "open",
+      "topic": "goroutine leak - nguyên nhân & phát hiện",
+      "difficulty": "expert",
+      "q": "Liệt kê các nguyên nhân phổ biến gây goroutine leak trong Go và các phương pháp phát hiện/định vị. Cho ví dụ ngắn về ít nhất một nguyên nhân và cách sửa.",
+      "code": "",
+      "options": [],
+      "answer": -1,
+      "explain": "",
+      "model": "Nguyên nhân phổ biến:\n1) Gửi vào channel không ai nhận (unbuffered/đầy buffer) sau khi consumer đã bỏ đi — vd trả kết quả 'first response' nhưng không đủ buffer cho các goroutine còn lại.\n2) Nhận từ channel không bao giờ có dữ liệu và không bao giờ đóng (receiver kẹt ở <-ch).\n3) Thiếu hủy: không truyền/không tôn trọng context (không có ctx.Done() trong select), thiếu timeout cho I/O, hoặc quên gọi cancel() của WithCancel/WithTimeout.\n4) for range trên channel không bao giờ được close.\n5) Ticker/Timer (time.Tick) không dừng; hoặc goroutine chờ trên WaitGroup có Add không khớp Done.\n6) Deadlock cục bộ (một nhóm goroutine chờ nhau) mà runtime không bắt vì còn goroutine khác chạy.\n\nPhát hiện/định vị:\n- runtime.NumGoroutine() và metric Prometheus go_goroutines: theo dõi số goroutine, đường tăng đều là dấu hiệu leak.\n- pprof 'goroutine' profile (import net/http/pprof, hoặc pprof.Lookup(\"goroutine\").WriteTo(w, 2)) để xem số lượng và stack — nhóm goroutine kẹt ở cùng một dòng chan send/receive chỉ ra thủ phạm.\n- go.uber.org/goleak trong test: goleak.VerifyTestMain(m) hoặc defer goleak.VerifyNone(t) để test fail khi còn goroutine sót.\n- Kiểm thử với -race không bắt leak nhưng bắt race đi kèm.\n\nVí dụ + sửa:\n// Leak: ch unbuffered, chỉ nhận 1\nfunc firstBad(urls []string) string {\n\tch := make(chan string)\n\tfor _, u := range urls { go func(u string){ ch <- fetch(u) }(u) }\n\treturn <-ch // các goroutine còn lại kẹt ở ch<-\n}\n// Sửa: buffer đủ chỗ để mọi send không block\nfunc firstGood(urls []string) string {\n\tch := make(chan string, len(urls))\n\tfor _, u := range urls { go func(u string){ ch <- fetch(u) }(u) }\n\treturn <-ch\n}\n// hoặc dùng context để goroutine tự thoát: select { case ch<-fetch(u): case <-ctx.Done(): }"
+    },
+    {
+      "type": "open",
+      "topic": "errgroup vs semaphore vs channel",
+      "difficulty": "expert",
+      "q": "So sánh ba cách giới hạn độ song song: errgroup.SetLimit, golang.org/x/sync/semaphore.Weighted, và buffered channel làm semaphore. Nêu ưu/nhược và khi nào chọn cái nào.",
+      "code": "",
+      "options": [],
+      "answer": -1,
+      "explain": "",
+      "model": "1) Buffered channel làm semaphore (make(chan struct{}, n)):\n- Ưu: đơn giản, không cần thư viện ngoài; acquire = sem<-struct{}{}, release = <-sem.\n- Nhược: chỉ đếm đơn vị 1 (không trọng số); hủy phải tự làm bằng select với ctx.Done() khi acquire; dễ quên release gây kẹt.\n- Chọn khi: giới hạn đơn giản, mỗi task chiếm 1 slot, không cần trọng số.\n\n2) golang.org/x/sync/semaphore.Weighted (NewWeighted(n)):\n- Ưu: hỗ trợ TRỌNG SỐ (Acquire(ctx, w) lấy w đơn vị) cho task có chi phí khác nhau; Acquire nhận context nên hủy/timeout sạch sẽ, trả lỗi khi ctx hủy.\n- Nhược: phải Release đúng số đã Acquire (sai sẽ panic); bản thân không quản lý vòng đời goroutine hay gom lỗi — vẫn cần WaitGroup/errgroup.\n- Chọn khi: các đơn vị công việc tốn tài nguyên khác nhau (vd theo bộ nhớ/CPU) và cần hủy theo context.\n\n3) errgroup với SetLimit(n):\n- Ưu: gom cả ba việc — chạy goroutine, giới hạn song song (Go block đến khi có slot; TryGo không block), thu lỗi ĐẦU TIÊN, và WithContext hủy cả nhóm khi có lỗi. Wait() đồng bộ và trả lỗi.\n- Nhược: chỉ trọng số 1 mỗi goroutine (không weighted); trả lỗi đầu tiên chứ không gom tất cả; không được SetLimit khi còn goroutine đang chạy.\n- Chọn khi: cần xử lý lỗi + hủy nhóm + giới hạn song song trong một API gọn; đây thường là lựa chọn mặc định cho fan-out có thể lỗi.\n\nTóm tắt: cần lỗi+hủy nhóm -> errgroup; cần trọng số + hủy context nhưng tự quản lỗi -> semaphore.Weighted; giới hạn đơn giản, không phụ thuộc thư viện -> buffered channel. Có thể kết hợp errgroup (quản goroutine/lỗi) + semaphore.Weighted (giới hạn theo trọng số) khi cần cả hai."
+    },
+    {
+      "type": "open",
+      "topic": "deadlock analysis + fix",
+      "difficulty": "expert",
+      "q": "Phân tích đoạn fan-in sau: nó có deadlock/leak không? Nếu có, ở đâu và vì sao? Viết bản sửa đúng dùng WaitGroup để đóng channel merge.",
+      "code": "func merge(cs ...<-chan int) <-chan int {\n\tout := make(chan int)\n\tfor _, c := range cs {\n\t\tgo func(c <-chan int) {\n\t\t\tfor v := range c {\n\t\t\t\tout <- v\n\t\t\t}\n\t\t}(c)\n\t}\n\tclose(out) // <-- ?\n\treturn out\n}",
+      "options": [],
+      "answer": -1,
+      "explain": "",
+      "model": "Vấn đề: close(out) được gọi NGAY sau vòng for tạo goroutine, tức gần như tức thì trong khi các goroutine vẫn đang/ sắp gửi out <- v. Hậu quả: (a) 'send on closed channel' -> panic khi goroutine gửi vào out đã đóng; (b) kể cả không panic thì out bị đóng trước khi có dữ liệu, consumer nhận rỗng; (c) nếu bỏ close thì out không bao giờ đóng -> consumer range out kẹt mãi -> leak. Đây là lỗi 'đóng channel sai thời điểm/sai phía'.\n\nBản sửa chuẩn (Go blog fan-in): dùng WaitGroup đếm số goroutine input, một goroutine riêng chờ wg rồi close(out) đúng một lần:\n\nfunc merge(cs ...<-chan int) <-chan int {\n\tout := make(chan int)\n\tvar wg sync.WaitGroup\n\twg.Add(len(cs))\n\tfor _, c := range cs {\n\t\tgo func(c <-chan int) {\n\t\t\tdefer wg.Done()\n\t\t\tfor v := range c {\n\t\t\t\tout <- v\n\t\t\t}\n\t\t}(c)\n\t}\n\tgo func() {\n\t\twg.Wait()\n\t\tclose(out)\n\t}()\n\treturn out\n}\n\nVì sao đúng: mỗi goroutine input gọi wg.Done() khi channel nguồn c của nó đã đóng và nó đã forward hết dữ liệu. Chỉ khi TẤT CẢ done thì goroutine closer mới close(out) — đảm bảo không còn ai gửi vào out (tránh panic) và out chắc chắn được đóng (tránh consumer kẹt). Consumer chỉ cần for v := range out. Lưu ý ở Go <1.22 phải truyền c qua tham số (như trên) để tránh bug biến vòng lặp; Go 1.22+ thì biến c đã theo từng vòng nên an toàn dù vẫn nên giữ rõ ràng."
+    },
+    {
+      "type": "open",
+      "topic": "bug biến vòng lặp - 1.22",
+      "difficulty": "expert",
+      "q": "Giải thích bug biến vòng lặp (loop variable capture) khi khởi chạy goroutine trong vòng for. Sự khác biệt giữa Go <1.22 và Go >=1.22 là gì? Cách gating của thay đổi này (theo compiler hay theo go.mod)? Cho ví dụ code minh hoạ và cách viết an toàn cho cả hai phiên bản.",
+      "code": "",
+      "options": [],
+      "answer": -1,
+      "explain": "",
+      "model": "Bản chất bug: closure/goroutine bên trong for capture biến vòng lặp theo THAM CHIẾU. Ở Go <1.22, biến vòng lặp (i, hoặc v/k trong for-range) được TÁI SỬ DỤNG qua mọi lần lặp -> tất cả goroutine cùng trỏ tới một biến. Khi goroutine thực sự chạy (thường sau khi vòng lặp kết thúc), biến đã mang giá trị cuối cùng, gây kết quả sai/không xác định.\n\nVí dụ:\n\tfor i := 0; i < 3; i++ {\n\t\tgo func(){ fmt.Print(i) }()\n\t}\n// Go <1.22: thường in 3 3 3 (tất cả chia sẻ i, cuối cùng i=3)\n// Go >=1.22: in một hoán vị của 0 1 2 (mỗi vòng có i riêng)\n\nThay đổi ở Go 1.22: MỖI lần lặp tạo một BẢN SAO mới của biến vòng lặp, áp dụng cho cả 3-clause for (for i:=...) lẫn for-range. Nhờ đó closure capture đúng giá trị của lần lặp tương ứng, loại bỏ lớp bug kinh điển này.\n\nGating (rất quan trọng): thay đổi được kiểm soát theo LANGUAGE VERSION trong go.mod (per-module), KHÔNG theo phiên bản compiler. Module khai báo go 1.22+ dùng ngữ nghĩa mới; module ghi go 1.21 vẫn dùng ngữ nghĩa cũ dù build bằng toolchain 1.25. Có thể ghi đè per-file bằng chỉ thị //go:build go1.22 (nâng) hoặc //go:build go1.21 (hạ). (GOEXPERIMENT=loopvar chỉ là preview ở 1.21.)\n\nViết an toàn cho CẢ hai phiên bản (không phụ thuộc go version):\n\t// (a) truyền qua tham số\n\tfor i := 0; i < 3; i++ {\n\t\tgo func(i int){ fmt.Print(i) }(i)\n\t}\n\t// (b) shadow biến trong thân vòng lặp (idiom cũ)\n\tfor i := 0; i < 3; i++ {\n\t\ti := i\n\t\tgo func(){ fmt.Print(i) }()\n\t}\nCả hai cách đảm bảo mỗi goroutine giữ bản sao riêng, cho kết quả đúng bất kể Go <1.22 hay >=1.22. Lưu ý: chỉ đổi go.mod lên 1.22 để 'tự sửa' code cũ có thể thay đổi hành vi ở những nơi vô tình dựa vào việc chia sẻ biến, nên cần rà soát (go vet/loopclosure) khi nâng cấp."
+    }
+  ]
+}

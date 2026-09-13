@@ -1,0 +1,301 @@
+{
+ "chapter": 1,
+ "batch": "b2-receivers-structs",
+ "questions": [
+  {
+   "type": "mc",
+   "topic": "value vs pointer receiver",
+   "difficulty": "hard",
+   "q": "Đoạn code sau in ra gì?",
+   "code": "type Counter struct{ n int }\n\nfunc (c Counter) Inc() { c.n++ }\n\nfunc main() {\n    c := Counter{}\n    c.Inc()\n    c.Inc()\n    fmt.Println(c.n)\n}",
+   "options": [
+    "0",
+    "2",
+    "1",
+    "Không compile vì Inc sửa field trong value receiver"
+   ],
+   "answer": 0,
+   "explain": "Đúng là 0. Inc dùng value receiver nên mỗi lần gọi Go copy toàn bộ Counter; c.n++ chỉ tăng trên bản copy cục bộ rồi bị vứt đi, biến c ở main không đổi. Đáp án 2 sai vì đó là kết quả nếu receiver là *Counter (pointer). Đáp án 1 sai vì không có lần gọi nào ghi ngược lại c. Đáp án 'không compile' sai: sửa field của value receiver là hợp lệ về cú pháp, chỉ là vô nghĩa về ngữ nghĩa.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "method set (T vs *T)",
+   "difficulty": "hard",
+   "q": "Dòng nào KHÔNG compile?",
+   "code": "type Stringer interface{ String() string }\n\ntype T struct{}\nfunc (t *T) String() string { return \"x\" }\n\nfunc main() {\n    var s1 Stringer = &T{}   // (A)\n    var s2 Stringer = T{}    // (B)\n    _ = s1\n    _ = s2\n}",
+   "options": [
+    "Dòng (B): T{} không thoả Stringer",
+    "Dòng (A): &T{} không thoả Stringer",
+    "Cả hai đều compile",
+    "Cả hai đều lỗi compile"
+   ],
+   "answer": 0,
+   "explain": "Đúng: (B) lỗi vì String() có pointer receiver, nên method set của T (value) KHÔNG chứa String(); chỉ method set của *T mới chứa. Muốn gán vào interface, cần &T{}. (A) hợp lệ vì *T có String(). Vì vậy 'cả hai compile' và 'cả hai lỗi' đều sai; 'A không thoả' sai vì đó chính là cách đúng.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "addressability",
+   "difficulty": "hard",
+   "q": "Kết quả biên dịch/chạy của đoạn sau?",
+   "code": "type C struct{ n int }\nfunc (c *C) Inc() { c.n++ }\n\nfunc main() {\n    m := map[string]C{\"x\": {}}\n    m[\"x\"].Inc()\n}",
+   "options": [
+    "Lỗi compile: cannot call pointer method on m[\"x\"] (không addressable)",
+    "Chạy được, m[\"x\"].n thành 1",
+    "Panic runtime: assignment to entry in nil map",
+    "Lỗi compile: m chưa được khởi tạo"
+   ],
+   "answer": 0,
+   "explain": "Đúng: phần tử map KHÔNG addressable, nên Go không thể tự lấy &m[\"x\"] để gọi pointer method Inc; đây là lỗi compile-time. 'Chạy được' sai vì ngay cả nếu addressable thì cũng chỉ sửa bản copy. Panic nil map sai vì m đã được khởi tạo bằng literal và ở đây lỗi xảy ra khi compile chứ không tới lúc chạy. 'm chưa khởi tạo' sai vì m đã có key \"x\".",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "struct comparability",
+   "difficulty": "hard",
+   "q": "Đoạn code sau cho kết quả gì?",
+   "code": "type P struct {\n    id   int\n    tags []string\n}\n\nfunc main() {\n    var a, b P\n    fmt.Println(a == b)\n}",
+   "options": [
+    "Lỗi compile: struct chứa field []string không so sánh được bằng ==",
+    "In true",
+    "In false",
+    "Panic runtime: comparing uncomparable type []string"
+   ],
+   "answer": 0,
+   "explain": "Đúng: struct chỉ comparable khi MỌI field đều comparable; []string (slice) không comparable, nên a == b là lỗi compile-time, biết ngay lúc build vì type tĩnh của a, b là P. 'true/false' sai vì không hề compile được. Panic runtime sai: panic 'comparing uncomparable type' chỉ xảy ra khi so sánh qua interface{} có dynamic type là slice/map/func — ở đây kiểu tĩnh đã lộ nên chặn ngay khi compile.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "struct comparability",
+   "difficulty": "hard",
+   "q": "Đoạn code sau in gì (giả sử có recover)?",
+   "code": "func main() {\n    defer func() { fmt.Println(recover()) }()\n    var x interface{} = []int{1}\n    var y interface{} = []int{1}\n    fmt.Println(x == y)\n}",
+   "options": [
+    "runtime error: comparing uncomparable type []int",
+    "true",
+    "false",
+    "Lỗi compile: không so sánh được []int"
+   ],
+   "answer": 0,
+   "explain": "Đúng: x, y có kiểu tĩnh interface{} nên == compile được; nhưng lúc chạy runtime phát hiện dynamic type là []int (không comparable) và panic 'comparing uncomparable type []int', bị recover bắt lại. 'true/false' sai vì không có kết quả boolean nào được trả về. 'Lỗi compile' sai: so sánh hai interface{} luôn hợp lệ về compile, vấn đề chỉ lộ ở runtime — đây chính là điểm khác biệt với câu struct chứa slice trực tiếp.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "memory layout / padding",
+   "difficulty": "hard",
+   "q": "Trên nền 64-bit, unsafe.Sizeof(S{}) bằng bao nhiêu?",
+   "code": "type S struct {\n    a bool\n    b int64\n    c bool\n}",
+   "options": [
+    "24",
+    "17",
+    "10",
+    "16"
+   ],
+   "answer": 0,
+   "explain": "Đúng: 24. a (bool, offset 0, 1 byte) rồi 7 byte padding để b (int64, align 8) nằm ở offset 8; b chiếm offset 8..15; c (bool) ở offset 16; cuối cùng struct phải bội số của align lớn nhất (8) nên thêm 7 byte padding tail -> tổng 24 (offsets 0, 8, 16). 17 sai vì bỏ qua padding tail. 10 sai vì bỏ qua toàn bộ alignment. 16 sai vì đó là size nếu sắp lại field (int64 lên đầu).",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "memory layout / field ordering",
+   "difficulty": "hard",
+   "q": "Sắp lại như dưới đây, unsafe.Sizeof(S{}) trên 64-bit là bao nhiêu?",
+   "code": "type S struct {\n    b int64\n    a bool\n    c bool\n}",
+   "options": [
+    "16",
+    "24",
+    "10",
+    "12"
+   ],
+   "answer": 0,
+   "explain": "Đúng: 16. b (int64) ở offset 0..7; a, c (mỗi bool 1 byte) ở offset 8 và 9; thêm 6 byte padding tail để tổng thành bội số của 8 -> 16. So với thứ tự bool,int64,bool (24), việc gom field lớn lên trước giúp giảm padding. 24 là size của layout chưa tối ưu. 10 bỏ qua padding tail. 12 không phải bội số của align 8 nên không thể.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "empty struct{} / padding",
+   "difficulty": "hard",
+   "q": "unsafe.Sizeof(S{}) trên 64-bit bằng bao nhiêu?",
+   "code": "type S struct {\n    a int32\n    b struct{}\n}",
+   "options": [
+    "8",
+    "4",
+    "0",
+    "5"
+   ],
+   "answer": 0,
+   "explain": "Đúng: 8. Bình thường struct{} có size 0, nhưng khi field zero-size nằm CUỐI struct, compiler thêm padding bằng đúng một đơn vị alignment (ở đây 4) để tránh tạo con trỏ trỏ ra ngoài vùng cấp phát (an toàn cho GC). Nên a (int32, 4 byte) + 4 byte padding = 8. 4 sai vì quên quy tắc trailing zero-size field. 0 sai vì có field int32. 5 sai vì phải căn theo alignment. Lưu ý: nếu struct{} đứng TRƯỚC int32 thì size chỉ là 4.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "empty struct{} usage",
+   "difficulty": "hard",
+   "q": "Phát biểu nào ĐÚNG về struct{} rỗng?",
+   "code": "",
+   "options": [
+    "unsafe.Sizeof(struct{}{}) == 0 và nhiều biến struct{} có thể chia sẻ cùng địa chỉ; hay dùng làm value cho map để mô phỏng set",
+    "struct{} chiếm 1 byte để mỗi biến có địa chỉ riêng biệt",
+    "map[string]struct{} tốn bộ nhớ value như map[string]bool",
+    "Không thể dùng struct{} làm element type của channel"
+   ],
+   "answer": 0,
+   "explain": "Đúng: struct{} có Sizeof == 0; runtime thường cho các biến zero-size cùng trỏ tới một địa chỉ chung (zerobase), và map[string]struct{} là idiom mô phỏng set không tốn byte value. 1 byte sai: Go không cấp byte cho zero-size type (khác C++). 'tốn như bool' sai vì bool là 1 byte còn struct{} là 0. 'không dùng cho channel' sai: chan struct{} là idiom tín hiệu (signal) rất phổ biến, chỉ truyền sự kiện không kèm dữ liệu.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "embedding / shadowing",
+   "difficulty": "hard",
+   "q": "Đoạn code sau in ra gì (3 dòng)?",
+   "code": "type Speaker struct{ name string }\nfunc (s Speaker) Hello() string { return \"S:\" + s.name }\n\ntype Loud struct {\n    Speaker\n    name string\n}\nfunc (l Loud) Hello() string { return \"L:\" + l.name }\n\nfunc main() {\n    l := Loud{Speaker{\"a\"}, \"b\"}\n    fmt.Println(l.Hello())\n    fmt.Println(l.Speaker.Hello())\n    fmt.Println(l.name, l.Speaker.name)\n}",
+   "options": [
+    "L:b / S:a / b a",
+    "L:b / S:b / b b",
+    "S:a / S:a / a a",
+    "L:a / S:a / a a"
+   ],
+   "answer": 0,
+   "explain": "Đúng: 'L:b', 'S:a', 'b a'. Loud định nghĩa Hello() riêng nên che khuất (shadow) Hello() được promote từ Speaker: l.Hello() gọi bản của Loud -> 'L:b'. l.Speaker.Hello() gọi tường minh bản embedded, dùng name của Speaker -> 'S:a'. Field name của Loud (ngoài) che field name của Speaker: l.name='b', còn l.Speaker.name='a'. Các phương án khác sai vì nhầm giá trị name mà mỗi Hello dùng hoặc nhầm bản method nào được gọi.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "copy struct chứa slice/map (shallow)",
+   "difficulty": "hard",
+   "q": "Đoạn code sau in ra gì?",
+   "code": "type Box struct{ items []int }\n\nfunc main() {\n    b1 := Box{items: []int{1, 2, 3}}\n    b2 := b1\n    b2.items[0] = 99\n    fmt.Println(b1.items[0])\n}",
+   "options": [
+    "99",
+    "1",
+    "0",
+    "Panic vì b2 chia sẻ slice với b1"
+   ],
+   "answer": 0,
+   "explain": "Đúng: 99. Gán b2 := b1 copy struct nông (shallow): field items được copy nhưng slice header (ptr,len,cap) trỏ tới CÙNG mảng backing. Ghi b2.items[0] chính là ghi vào mảng chung nên b1.items[0] cũng thành 99. '1' sai vì đó là kết quả nếu copy sâu (deep). '0' vô nghĩa. Không panic: chia sẻ backing array là hành vi bình thường, không lỗi runtime. Lưu ý map cũng chia sẻ tương tự.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "embedding / method promotion",
+   "difficulty": "hard",
+   "q": "Đoạn code sau in ra gì?",
+   "code": "type Inner struct{ n int }\nfunc (i *Inner) Set(x int) { i.n = x }\n\ntype Outer struct{ Inner }\n\nfunc main() {\n    o := Outer{}\n    o.Set(5)\n    fmt.Println(o.n)\n}",
+   "options": [
+    "5",
+    "0",
+    "Lỗi compile: Set có pointer receiver không được promote",
+    "Panic: Inner là nil"
+   ],
+   "answer": 0,
+   "explain": "Đúng: 5. o là biến local nên addressable; pointer method Set của *Inner được promote lên Outer, và o.Set(5) tương đương (&o.Inner).Set(5), sửa trực tiếp Inner nhúng. 'Lỗi compile' sai: pointer method VẪN được promote, chỉ là muốn gọi thì receiver phải addressable (o thỏa). 'Panic nil' sai vì Inner nhúng theo value đã có zero value hợp lệ, không phải con trỏ nil. '0' sai vì Set thực sự ghi được.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "tag & reflect",
+   "difficulty": "hard",
+   "q": "fmt.Printf(\"%q\\n\", f.Tag.Get(\"json\")) in ra gì?",
+   "code": "type U struct {\n    Name string `json:\"name,omitempty\" validate:\"required\"`\n}\n\nfunc main() {\n    t := reflect.TypeOf(U{})\n    f, _ := t.FieldByName(\"Name\")\n    fmt.Printf(\"%q\\n\", f.Tag.Get(\"json\"))\n}",
+   "options": [
+    "\"name,omitempty\"",
+    "\"name\"",
+    "\"name,omitempty validate:required\"",
+    "\"\""
+   ],
+   "answer": 0,
+   "explain": "Đúng: '\"name,omitempty\"'. StructTag.Get(key) trả về NGUYÊN chuỗi value ứng với key đó trong tag, KHÔNG tự tách phần option như ',omitempty'. '\"name\"' sai vì Get không cắt dấu phẩy — việc tách 'name' và 'omitempty' là do package encoding/json tự làm, không phải reflect. Chuỗi gộp cả validate sai vì Get chỉ lấy đúng value của key 'json'. '\"\"' sai vì tag đúng cú pháp `key:\"value\"` nên Get tìm thấy.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "zero value của struct",
+   "difficulty": "hard",
+   "q": "Đoạn code sau cho kết quả gì?",
+   "code": "type Config struct {\n    opts map[string]int\n}\n\nfunc main() {\n    var c Config\n    c.opts[\"a\"] = 1\n    fmt.Println(c.opts)\n}",
+   "options": [
+    "Panic runtime: assignment to entry in nil map",
+    "In map[a:1]",
+    "Lỗi compile: opts chưa khởi tạo",
+    "In map[]"
+   ],
+   "answer": 0,
+   "explain": "Đúng: panic 'assignment to entry in nil map'. Zero value của struct đặt mọi field về zero value tương ứng; với map, zero value là nil. Đọc từ nil map thì an toàn (trả zero), nhưng GHI vào nil map gây panic runtime. 'map[a:1]' sai vì opts chưa được make. 'Lỗi compile' sai: dùng nil map là hợp lệ về compile, chỉ panic khi chạy. 'map[]' sai vì code panic trước khi kịp in.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "value vs pointer receiver / method value",
+   "difficulty": "hard",
+   "q": "Đoạn code sau in ra gì?",
+   "code": "type Counter struct{ n int }\nfunc (c Counter) Get() int { return c.n }\n\nfunc main() {\n    c := Counter{n: 1}\n    f := c.Get\n    c.n = 100\n    fmt.Println(f())\n}",
+   "options": [
+    "1",
+    "100",
+    "0",
+    "Lỗi compile: không thể lấy method value từ value receiver"
+   ],
+   "answer": 0,
+   "explain": "Đúng: 1. Với value receiver, method value f := c.Get đánh giá receiver NGAY tại thời điểm gán và lưu một BẢN COPY của c. Sửa c.n = 100 sau đó không ảnh hưởng bản copy đã bị bắt trong f, nên f() = 1. '100' sai — đó là kết quả nếu receiver là pointer (f := (&c).Get) vì khi đó bắt con trỏ. '0' vô nghĩa. 'Lỗi compile' sai: lấy method value từ value receiver hoàn toàn hợp lệ.",
+   "model": ""
+  },
+  {
+   "type": "open",
+   "topic": "method set & addressability",
+   "difficulty": "expert",
+   "q": "Trình bày quy tắc method set của T và *T, giải thích vì sao một type có pointer-receiver method có thể gọi method đó trên biến value nhưng lại KHÔNG thoả interface khi truyền value. Nêu rõ vai trò của addressability.",
+   "code": "",
+   "options": [],
+   "answer": -1,
+   "explain": "",
+   "model": "Method set: method set của T chỉ gồm các method có value receiver; method set của *T gồm cả value receiver LẪN pointer receiver. Interface satisfaction dựa trên method set: gán một value T vào interface chỉ hợp lệ nếu method set của T (không phải *T) chứa đủ method — vì khi lưu value vào interface, Go copy value và bản copy đó KHÔNG addressable, nên không thể tự tạo con trỏ để gọi pointer method. Ngược lại, khi gọi trực tiếp trên biến addressable (biến local, phần tử slice, field của biến addressable...), Go tự động lấy địa chỉ: v.Ptr() trở thành (&v).Ptr(), nên pointer method gọi được. Điều KHÔNG addressable: phần tử map, giá trị trả về của hàm, kết quả type assertion, literal — với chúng không thể gọi pointer method (lỗi compile). Tóm lại: gọi trực tiếp phụ thuộc addressability (được nới lỏng), còn interface satisfaction phụ thuộc method set cứng của kiểu tĩnh; đó là lý do &T{} thoả interface còn T{} thì không khi method có pointer receiver."
+  },
+  {
+   "type": "open",
+   "topic": "memory layout / alignment / padding",
+   "difficulty": "expert",
+   "q": "Giải thích alignment và padding trong struct Go trên nền 64-bit. Cho biết cách sắp xếp field để giảm kích thước, và giải thích trường hợp đặc biệt của field zero-size (struct{}) nằm cuối struct.",
+   "code": "",
+   "options": [],
+   "answer": -1,
+   "explain": "",
+   "model": "Mỗi kiểu có một alignment (thường bằng size của nó, tối đa bằng word 8 byte trên 64-bit): int64/pointer align 8, int32 align 4, int16 align 2, bool/int8 align 1. Mỗi field phải bắt đầu ở offset là bội số của alignment của nó, nên compiler chèn padding giữa các field; alignment của cả struct bằng alignment lớn nhất trong các field, và tổng size được làm tròn lên bội số đó (padding tail). Ví dụ struct{bool;int64;bool} = 24 byte do 7 byte pad sau bool đầu và 7 byte pad tail; sắp lại thành {int64;bool;bool} chỉ còn 16. Nguyên tắc tối ưu: gom các field lớn/alignment cao lên trước, các field nhỏ dồn lại cuối để giảm padding. Trường hợp đặc biệt: struct{} có size 0, nhưng nếu field zero-size là field CUỐI của struct (và struct không rỗng), compiler thêm padding bằng một đơn vị alignment để địa chỉ của field cuối không trỏ ra ngoài vùng cấp phát (tránh con trỏ past-the-end gây rối cho GC); ví dụ struct{a int32; _ struct{}} = 8 byte thay vì 4, trong khi struct{_ struct{}; a int32} = 4 byte. Có thể kiểm chứng bằng unsafe.Sizeof/Alignof/Offsetof."
+  },
+  {
+   "type": "open",
+   "topic": "struct comparability",
+   "difficulty": "expert",
+   "q": "Phân biệt lỗi compile-time và panic runtime khi so sánh bằng ==. Khi nào struct comparable? Điều gì xảy ra khi dùng struct/kiểu không comparable làm map key hoặc so sánh qua interface?",
+   "code": "",
+   "options": [],
+   "answer": -1,
+   "explain": "",
+   "model": "Struct comparable khi và chỉ khi mọi field của nó comparable. Các kiểu KHÔNG comparable: slice, map, function (và struct/array chứa chúng). Khi so sánh trực tiếp hai giá trị có kiểu tĩnh chứa field không comparable (vd struct có field []string), compiler báo lỗi NGAY lúc build vì biết chắc kiểu. Ngược lại, khi so sánh hai interface{}, việc == luôn compile được (kiểu tĩnh là interface); nhưng lúc chạy runtime lấy dynamic type ra so sánh — nếu dynamic type không comparable (vd []int) sẽ PANIC 'comparing uncomparable type'. Với map key: key phải comparable; dùng struct comparable làm key thì tốt, nhưng nếu key type là interface mà giá trị đưa vào có dynamic type không comparable thì thao tác map cũng panic runtime. Array comparable nếu element comparable (và so sánh theo phần tử). Từ Go 1.20 pointer-to-comparable và một số cải tiến type param comparable có thay đổi nhỏ, nhưng nguyên tắc slice/map/func không comparable vẫn giữ nguyên."
+  },
+  {
+   "type": "open",
+   "topic": "empty struct{} usage",
+   "difficulty": "expert",
+   "q": "Nêu các đặc điểm và ứng dụng thực tế của struct{} rỗng trong Go. Vì sao nó tiết kiệm và cần lưu ý gì?",
+   "code": "",
+   "options": [],
+   "answer": -1,
+   "explain": "",
+   "model": "struct{} là kiểu không có field, unsafe.Sizeof == 0. Runtime cho các biến zero-size dùng chung một địa chỉ (biến zerobase), nên tạo bao nhiêu cũng gần như không tốn heap. Ứng dụng: (1) map[K]struct{} để mô phỏng set — chỉ quan tâm sự tồn tại của key, value không tốn byte (khác map[K]bool tốn 1 byte/entry và dễ gây hiểu nhầm true/false); (2) chan struct{} làm kênh tín hiệu/đồng bộ (done channel, ngừng goroutine) khi chỉ cần báo sự kiện chứ không truyền dữ liệu — thể hiện ý định rõ ràng và không cấp phát payload; (3) làm method receiver cho type gộp hành vi không cần state. Lưu ý: nếu field struct{} nằm cuối một struct khác thì có thể phát sinh padding (past-the-end pointer), và không nên trông cậy vào tính duy nhất của địa chỉ giữa các biến zero-size vì chúng có thể trùng địa chỉ."
+  },
+  {
+   "type": "open",
+   "topic": "copy struct chứa slice/map (shallow) & copylocks",
+   "difficulty": "expert",
+   "q": "Giải thích ngữ nghĩa copy nông (shallow) khi gán/truyền struct chứa slice, map, pointer. Nêu rủi ro và cách copy sâu (deep). Liên hệ vấn đề copy struct chứa sync.Mutex.",
+   "code": "",
+   "options": [],
+   "answer": -1,
+   "explain": "",
+   "model": "Gán b := a hoặc truyền struct qua tham số luôn copy theo giá trị TỪNG field một cách nông. Với field là slice: copy slice header (ptr,len,cap) nhưng cùng trỏ tới một mảng backing -> sửa phần tử qua bản copy ảnh hưởng bản gốc (append thì tuỳ cap có thể tách backing, gây hành vi khó lường). Với map và pointer: copy cũng chỉ sao chép tham chiếu, hai bản dùng chung dữ liệu bên dưới. Muốn độc lập phải deep copy: tự cấp phát slice/map mới rồi copy phần tử (vd make + copy, hoặc lặp map gán từng key), đệ quy nếu lồng nhau. Với sync.Mutex (và mọi type nhúng noCopy như sync.WaitGroup, sync.Once): copy struct chứa Mutex là bug nghiêm trọng vì copy luôn cả trạng thái khoá, phá vỡ tính loại trừ; go vet (copylocks) sẽ cảnh báo 'passes lock by value'. Nguyên tắc: truyền các struct chứa Mutex hoặc chứa dữ liệu cần độc lập bằng con trỏ *T, và cẩn thận với method value receiver vì nó cũng copy."
+  }
+ ]
+}

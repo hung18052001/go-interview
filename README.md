@@ -1,8 +1,20 @@
 # Sổ tay luyện phỏng vấn Senior Golang Microservices
 
-Trang web tĩnh một file (`index.html`), không phụ thuộc thư viện ngoài — mở là chạy.
-17 chương, 96 câu hỏi phỏng vấn kèm đáp án mẫu, tìm kiếm tiếng Việt không dấu,
-đánh dấu tiến độ, chế độ ôn, sáng/tối theo hệ thống.
+Trang web tĩnh, không phụ thuộc thư viện ngoài — mở là chạy.
+
+- **`index.html`** — Sổ tay 17 chương, 96 câu hỏi phỏng vấn kèm đáp án mẫu, tìm kiếm
+  tiếng Việt không dấu, đánh dấu tiến độ, chế độ ôn, sáng/tối theo hệ thống.
+- **`quiz.html`** — Phòng tự kiểm tra: **200 câu cực khó** (trắc nghiệm + tự luận) cho
+  Chương 1 (Go core) và Chương 2 (Concurrency). Bấm đáp án để chấm điểm ngay, lọc theo
+  chủ đề/độ khó, xáo trộn, chấm điểm và lưu tiến độ trong trình duyệt.
+
+## Tạo lại quiz sau khi sửa câu hỏi
+
+Câu hỏi nằm ở `data/*.json`. Sau khi sửa, chạy:
+
+```bash
+python3 build_quiz.py   # ráp lại quiz.html từ data/ + quiz_template.html
+```
 
 ## Cách đưa lên GitHub Pages (thủ công)
 

@@ -1,0 +1,301 @@
+{
+ "chapter": 2,
+ "batch": "b2-channels-select",
+ "questions": [
+  {
+   "type": "mc",
+   "topic": "nil channel",
+   "difficulty": "hard",
+   "q": "Chương trình sau in ra gì / có hành vi gì?",
+   "code": "func main() {\n\tvar ch chan int\n\tgo func() {\n\t\tch <- 1\n\t}()\n\tfmt.Println(\"start\")\n\t<-ch\n}",
+   "options": [
+    "In \"start\" rồi in 1 rồi kết thúc",
+    "In \"start\" rồi fatal error: all goroutines are asleep - deadlock",
+    "panic: send/receive on nil channel",
+    "In \"start\" rồi kết thúc bình thường (goroutine bị bỏ qua)"
+   ],
+   "answer": 1,
+   "explain": "ch là nil channel (chưa make). Gửi vào nil channel chặn mãi mãi, nhận từ nil channel cũng chặn mãi mãi. \"start\" được in trước. Sau đó cả goroutine (kẹt ở ch<-1) lẫn main (kẹt ở <-ch) đều block vĩnh viễn. Runtime phát hiện mọi goroutine đều ngủ và báo fatal error deadlock. Thao tác trên nil channel KHÔNG panic, chỉ block.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "closed channel",
+   "difficulty": "hard",
+   "q": "Đoạn code in ra gì?",
+   "code": "func main() {\n\tch := make(chan int, 2)\n\tch <- 10\n\tclose(ch)\n\tv1, ok1 := <-ch\n\tv2, ok2 := <-ch\n\tfmt.Println(v1, ok1, v2, ok2)\n}",
+   "options": [
+    "10 true 0 false",
+    "10 true 10 true",
+    "10 false 0 false",
+    "panic: receive from closed channel"
+   ],
+   "answer": 0,
+   "explain": "Nhận từ channel đã đóng KHÔNG panic. Trước tiên các giá trị còn trong buffer được rút hết theo thứ tự: lần nhận đầu lấy 10 với ok=true. Khi buffer đã cạn, mọi lần nhận tiếp theo trả về zero value của kiểu (0) với ok=false ngay lập tức, không block. Vậy kết quả là 10 true 0 false.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "closed channel",
+   "difficulty": "hard",
+   "q": "Đoạn code có hành vi gì?",
+   "code": "func main() {\n\tch := make(chan int, 1)\n\tclose(ch)\n\tch <- 1\n\tfmt.Println(\"done\")\n}",
+   "options": [
+    "In \"done\" (còn chỗ trong buffer)",
+    "panic: send on closed channel",
+    "Chặn mãi (deadlock)",
+    "Gửi bị bỏ qua, in \"done\""
+   ],
+   "answer": 1,
+   "explain": "Gửi vào channel đã đóng luôn gây panic \"send on closed channel\", bất kể buffer còn chỗ hay không. Đây là lý do quy tắc chỉ bên gửi được đóng channel: bên nhận không được đóng vì có thể khiến sender panic khi gửi.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "closed channel",
+   "difficulty": "hard",
+   "q": "Đoạn code có hành vi gì?",
+   "code": "func main() {\n\tch := make(chan int)\n\tclose(ch)\n\tclose(ch)\n}",
+   "options": [
+    "Không sao, kết thúc bình thường",
+    "panic: close of closed channel",
+    "fatal error: deadlock",
+    "panic: close of nil channel"
+   ],
+   "answer": 1,
+   "explain": "Đóng một channel đã đóng gây panic \"close of closed channel\". Close không idempotent. Để đóng an toàn nhiều lần thường dùng sync.Once hoặc thiết kế lại để chỉ có đúng một chỗ gọi close.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "nil channel",
+   "difficulty": "hard",
+   "q": "Đoạn code có hành vi gì?",
+   "code": "func main() {\n\tvar ch chan int\n\tclose(ch)\n}",
+   "options": [
+    "Chặn mãi (giống mọi thao tác trên nil channel)",
+    "Không sao vì channel rỗng",
+    "panic: close of nil channel",
+    "fatal error: deadlock"
+   ],
+   "answer": 2,
+   "explain": "Khác với gửi/nhận (block mãi), close trên nil channel gây panic ngay: \"close of nil channel\". Ba trường hợp close gây panic cần nhớ: close channel đã đóng, close nil channel, và (gián tiếp) gửi vào channel đã đóng.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "select",
+   "difficulty": "hard",
+   "q": "Khi nhiều case cùng sẵn sàng, đoạn code sau in ra gì?",
+   "code": "func main() {\n\tc1 := make(chan int, 1)\n\tc2 := make(chan int, 1)\n\tc1 <- 1\n\tc2 <- 2\n\tselect {\n\tcase v := <-c1:\n\t\tfmt.Println(v)\n\tcase v := <-c2:\n\t\tfmt.Println(v)\n\t}\n}",
+   "options": [
+    "Luôn in 1 (case khai báo đầu tiên được ưu tiên)",
+    "In 1 hoặc 2, chọn ngẫu nhiên đều (uniform) giữa các case sẵn sàng",
+    "In cả 1 và 2",
+    "fatal error: deadlock"
+   ],
+   "answer": 1,
+   "explain": "Khi có nhiều case đã sẵn sàng, select chọn NGẪU NHIÊN đồng đều một case (uniform pseudo-random), không theo thứ tự khai báo. Chỉ đúng một case được thực thi nên chỉ in một giá trị (1 hoặc 2). Không được giả định thứ tự ưu tiên.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "select default",
+   "difficulty": "hard",
+   "q": "Đoạn code in ra gì?",
+   "code": "func main() {\n\tch := make(chan int)\n\tselect {\n\tcase v := <-ch:\n\t\tfmt.Println(v)\n\tdefault:\n\t\tfmt.Println(\"no value\")\n\t}\n}",
+   "options": [
+    "no value",
+    "0",
+    "fatal error: deadlock",
+    "Chặn mãi chờ giá trị"
+   ],
+   "answer": 0,
+   "explain": "ch là unbuffered và không có sender, nên case <-ch không sẵn sàng. Có nhánh default nên select KHÔNG block: khi không case nào sẵn sàng, default chạy ngay lập tức. In \"no value\". Đây là kỹ thuật non-blocking receive/send.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "select + nil channel",
+   "difficulty": "expert",
+   "q": "Đoạn code in ra gì?",
+   "code": "func main() {\n\tvar c1 chan int\n\tc2 := make(chan int, 1)\n\tc2 <- 5\n\tselect {\n\tcase v := <-c1:\n\t\tfmt.Println(\"c1\", v)\n\tcase v := <-c2:\n\t\tfmt.Println(\"c2\", v)\n\t}\n}",
+   "options": [
+    "c1 0",
+    "c2 5",
+    "Chọn ngẫu nhiên giữa hai case",
+    "fatal error: deadlock"
+   ],
+   "answer": 1,
+   "explain": "c1 là nil channel nên case <-c1 KHÔNG BAO GIỜ sẵn sàng (bị vô hiệu hoá vĩnh viễn). Chỉ case <-c2 sẵn sàng, in \"c2 5\". Đây chính là kỹ thuật kinh điển: gán một channel = nil để tắt (disable) một branch trong select mà không cần cấu trúc điều kiện phức tạp.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "buffered channel",
+   "difficulty": "hard",
+   "q": "Đoạn code in ra gì / hành vi gì?",
+   "code": "func main() {\n\tch := make(chan int, 2)\n\tch <- 1\n\tch <- 2\n\tfmt.Println(\"sent 2\")\n\tch <- 3\n\tfmt.Println(\"sent 3\")\n}",
+   "options": [
+    "In \"sent 2\" rồi \"sent 3\"",
+    "In \"sent 2\" rồi fatal error: all goroutines are asleep - deadlock",
+    "panic: send on full channel",
+    "fatal error deadlock ngay từ đầu"
+   ],
+   "answer": 1,
+   "explain": "Buffer có sức chứa 2. Hai lần gửi 1 và 2 không block vì còn chỗ, in \"sent 2\". Lần gửi thứ ba (3) block vì buffer đầy và không có receiver nào. Chỉ có một goroutine (main) nên runtime báo deadlock. Gửi vào buffered channel chỉ block khi buffer đầy; gửi vào full channel KHÔNG panic.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "range channel",
+   "difficulty": "hard",
+   "q": "Đoạn code in ra gì / hành vi gì?",
+   "code": "func main() {\n\tch := make(chan int, 3)\n\tch <- 1\n\tch <- 2\n\tch <- 3\n\tfor v := range ch {\n\t\tfmt.Println(v)\n\t}\n}",
+   "options": [
+    "In 1 2 3 rồi kết thúc bình thường",
+    "In 1 2 3 rồi fatal error: all goroutines are asleep - deadlock",
+    "fatal error deadlock ngay, không in gì",
+    "In 1 2 3 lặp vô hạn"
+   ],
+   "answer": 1,
+   "explain": "range trên channel rút lần lượt 1, 2, 3 rồi TIẾP TỤC chờ giá trị kế tiếp. range chỉ kết thúc khi channel được đóng. Channel không được close nên sau khi in 1 2 3, vòng lặp block chờ mãi -> deadlock. Muốn range thoát sạch thì phải close(ch) trước hoặc trong goroutine sender.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "directional channel",
+   "difficulty": "hard",
+   "q": "Điều gì xảy ra khi biên dịch đoạn code sau?",
+   "code": "func work(ch chan<- int) {\n\tch <- 1\n\tv := <-ch\n\t_ = v\n}\n\nfunc main() {\n\tc := make(chan int, 1)\n\twork(c)\n}",
+   "options": [
+    "Compile error: invalid operation - dùng <-ch trên chan<- int (send-only, không nhận được)",
+    "Chạy được, v = 1",
+    "Runtime panic khi nhận",
+    "Compile error tại dòng ch <- 1"
+   ],
+   "answer": 0,
+   "explain": "chan<- int là channel chỉ-gửi (send-only). Thao tác nhận <-ch trên channel send-only là lỗi biên dịch. Ngược lại <-chan int là chỉ-nhận, không gửi được. Directional channel giúp compiler bắt lỗi dùng sai chiều; truyền chan int hai chiều vào tham số một chiều thì hợp lệ (chuyển ngầm), nhưng dùng sai thao tác bên trong sẽ không biên dịch được.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "memory model",
+   "difficulty": "expert",
+   "q": "Đoạn code sau in ra gì (xét theo Go memory model)?",
+   "code": "func main() {\n\tvar data int\n\tch := make(chan struct{})\n\tgo func() {\n\t\tdata = 42\n\t\tch <- struct{}{}\n\t}()\n\t<-ch\n\tfmt.Println(data)\n}",
+   "options": [
+    "Luôn in 42 (được bảo đảm bởi memory model)",
+    "Có thể in 0 do data race",
+    "panic: data race detected",
+    "fatal error: deadlock"
+   ],
+   "answer": 0,
+   "explain": "Việc ghi data=42 xảy-ra-trước (happens-before) việc gửi vào ch, và việc gửi trên channel xảy-ra-trước khi việc nhận tương ứng HOÀN TẤT. Bắc cầu: ghi data=42 happens-before khi <-ch trả về, nên fmt.Println đọc data thấy 42 một cách chắc chắn, không có data race. Đây là cách channel dùng để đồng bộ bộ nhớ, thay cho mutex.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "memory model",
+   "difficulty": "expert",
+   "q": "Phát biểu nào về quan hệ happens-before của channel trong Go memory model là ĐÚNG?",
+   "code": "",
+   "options": [
+    "Trên unbuffered channel, việc NHẬN hoàn tất xảy-ra-trước khi việc GỬI tương ứng hoàn tất",
+    "Việc gửi luôn hoàn tất trước khi việc nhận bắt đầu (trên mọi channel)",
+    "Đóng channel (close) không tạo ra quan hệ happens-before nào",
+    "Buffered channel hoàn toàn không có bảo đảm happens-before"
+   ],
+   "answer": 0,
+   "explain": "Go memory model phát biểu: trên channel KHÔNG buffer, việc nhận (receive) xảy-ra-trước khi việc gửi (send) tương ứng HOÀN TẤT. Đây là điểm gây bất ngờ vì trực giác thường nghĩ ngược lại. Ngoài ra: gửi xảy-ra-trước khi nhận hoàn tất (mọi channel); close xảy-ra-trước một receive nhận được zero do đã đóng; và lần nhận thứ k trên channel dung lượng C xảy-ra-trước khi lần gửi thứ (k+C) hoàn tất.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "close ownership",
+   "difficulty": "hard",
+   "q": "Nguyên tắc đóng channel nào là ĐÚNG và idiomatic?",
+   "code": "",
+   "options": [
+    "Chỉ bên GỬI nên đóng channel; bên nhận không nên đóng",
+    "Bên nhận nên đóng channel để báo hiệu đã xử lý xong",
+    "Cả bên gửi và bên nhận đều nên gọi close để chắc chắn",
+    "Không cần close; runtime/GC tự đóng channel khi không còn tham chiếu"
+   ],
+   "answer": 0,
+   "explain": "Chỉ bên gửi (sender) mới nên đóng channel, và lý tưởng là khi chỉ có một sender. Lý do: gửi vào channel đã đóng gây panic, nên nếu bên nhận đóng thì sender có thể panic. Channel KHÔNG được GC tự đóng: một channel không đóng vẫn hợp lệ và sẽ được thu hồi khi không còn tham chiếu, nhưng close là hành động ngữ nghĩa (báo hết dữ liệu) chứ không phải giải phóng bộ nhớ.",
+   "model": ""
+  },
+  {
+   "type": "mc",
+   "topic": "multi-sender close",
+   "difficulty": "expert",
+   "q": "Đánh giá đúng nhất về pattern đóng channel khi có nhiều sender dưới đây?",
+   "code": "var wg sync.WaitGroup\nch := make(chan int)\nfor i := 0; i < 3; i++ {\n\twg.Add(1)\n\tgo func(n int) {\n\t\tdefer wg.Done()\n\t\tch <- n\n\t}(i)\n}\ngo func() {\n\twg.Wait()\n\tclose(ch)\n}()\nfor v := range ch {\n\tfmt.Println(v)\n}",
+   "options": [
+    "Đúng: một goroutine riêng gọi close SAU wg.Wait(), đảm bảo mọi sender đã gửi xong mới đóng, tránh panic và giúp range thoát",
+    "Sai: sẽ panic vì nhiều goroutine gửi đồng thời vào cùng channel",
+    "Sai: mỗi sender phải tự gọi close(ch) sau khi gửi",
+    "Deadlock vì range chạy trước khi có sender nào gửi"
+   ],
+   "answer": 0,
+   "explain": "Đây là pattern chuẩn cho nhiều sender: dùng WaitGroup đếm các sender, một goroutine điều phối riêng gọi wg.Wait() rồi close(ch) đúng MỘT lần khi tất cả đã gửi xong. Nhiều goroutine gửi đồng thời vào cùng channel là an toàn (không panic, không race). Nếu để mỗi sender tự close sẽ gây panic close-of-closed. range trong main chạy song song với các sender và tự thoát khi channel đóng.",
+   "model": ""
+  },
+  {
+   "type": "open",
+   "topic": "buffered vs unbuffered",
+   "difficulty": "expert",
+   "q": "Phân tích sự khác biệt cốt lõi giữa unbuffered và buffered channel về điểm đồng bộ (synchronization/rendezvous). Khi nào một lần gửi hoàn tất trong mỗi loại? Giải thích vì sao unbuffered channel còn được gọi là 'synchronous channel' và hệ quả với thứ tự thực thi giữa hai goroutine.",
+   "code": "",
+   "options": [],
+   "answer": -1,
+   "explain": "",
+   "model": "Unbuffered channel (make(chan T)): mỗi lần gửi và lần nhận là một điểm 'bắt tay' (rendezvous). Lần gửi ch<-v chỉ HOÀN TẤT khi có một goroutine khác thực hiện nhận, và ngược lại lần nhận chỉ hoàn tất khi có goroutine gửi. Hai bên phải gặp nhau tại cùng thời điểm, vì vậy gọi là synchronous channel. Hệ quả: sau khi gửi trả về, ta biết chắc bên kia đã nhận (đã tới điểm nhận), tạo ra đồng bộ mạnh giữa hai goroutine. Theo memory model, trên unbuffered channel việc nhận xảy-ra-trước khi việc gửi tương ứng hoàn tất. Buffered channel (make(chan T, C)): có hàng đợi sức chứa C. Lần gửi hoàn tất NGAY khi đặt được giá trị vào buffer (không cần receiver) miễn buffer chưa đầy; chỉ block khi buffer đầy. Lần nhận hoàn tất ngay khi lấy được từ buffer; chỉ block khi buffer rỗng. Do đó sender và receiver không nhất thiết gặp nhau đồng thời -> asynchronous, decoupling về thời gian. Bảo đảm happens-before yếu hơn: lần nhận thứ k xảy-ra-trước khi lần gửi thứ (k+C) hoàn tất. Kết luận thực tiễn: unbuffered dùng khi cần đồng bộ/handoff chắc chắn hoặc báo hiệu; buffered dùng để giảm blocking, làm hàng đợi công việc, hoặc điều tiết (giới hạn) số công việc đồng thời (semaphore)."
+  },
+  {
+   "type": "open",
+   "topic": "close rules & ownership",
+   "difficulty": "expert",
+   "q": "Liệt kê đầy đủ các trường hợp thao tác channel gây panic vs block liên quan đến close và nil. Vì sao 'chỉ bên gửi được close'? Trình bày pattern an toàn để đóng channel trong trường hợp (a) một sender và (b) nhiều sender, và giải thích cách tránh panic 'send on closed channel' trong race giữa close và send.",
+   "code": "",
+   "options": [],
+   "answer": -1,
+   "explain": "",
+   "model": "Bảng hành vi cần nhớ: (1) gửi vào channel đã đóng -> panic 'send on closed channel'. (2) đóng channel đã đóng -> panic 'close of closed channel'. (3) đóng nil channel -> panic 'close of nil channel'. (4) gửi/nhận trên nil channel -> BLOCK mãi (không panic). (5) nhận từ channel đã đóng -> không panic: rút hết buffer trước, sau đó trả zero value với ok=false ngay lập tức. Vì sao chỉ sender close: close là tín hiệu 'không còn dữ liệu để gửi', về ngữ nghĩa thuộc về bên sản xuất; và vì gửi vào channel đã đóng panic nên nếu receiver đóng thì sender còn đang gửi sẽ panic. (a) Một sender: chính sender defer/close(ch) sau khi gửi xong; receiver dùng range hoặc v,ok:=<-ch. (b) Nhiều sender: KHÔNG để sender nào tự close (sẽ panic close-of-closed và có thể panic send-on-closed). Dùng sync.WaitGroup đếm sender; một goroutine điều phối riêng gọi wg.Wait() rồi close(ch) đúng một lần. Trường hợp cần dừng sớm (nhiều sender + nhiều receiver): KHÔNG đóng channel dữ liệu; thay vào đó dùng một channel 'stop/done' riêng (đóng channel done để phát tín hiệu broadcast) hoặc context.Context; sender dùng select giữa gửi dữ liệu và <-done để thoát. Nguyên tắc: đừng đóng channel từ phía nhận và đừng đóng channel có nhiều nguồn gửi tiềm năng — chuyển tín hiệu dừng sang kênh done/context để tránh race giữa send và close."
+  },
+  {
+   "type": "open",
+   "topic": "select semantics",
+   "difficulty": "expert",
+   "q": "Trình bày đầy đủ ngữ nghĩa của select: (1) khi không case nào sẵn sàng và không có default; (2) khi có default; (3) khi nhiều case sẵn sàng; (4) case với nil channel. Sau đó cho một ví dụ dùng kỹ thuật gán channel = nil để 'tắt' một case trong vòng lặp for-select khi một trong hai nguồn đã đóng, tránh busy-loop.",
+   "code": "",
+   "options": [],
+   "answer": -1,
+   "explain": "",
+   "model": "Ngữ nghĩa select: (1) Không case nào sẵn sàng và KHÔNG có default -> select block cho tới khi có ít nhất một case sẵn sàng (nếu vĩnh viễn không có -> deadlock nếu mọi goroutine ngủ). (2) Có default -> nếu không case nào sẵn sàng ngay lúc đó, default chạy ngay (non-blocking). (3) Nhiều case cùng sẵn sàng -> chọn NGẪU NHIÊN đồng đều (uniform pseudo-random) một case, không theo thứ tự khai báo, chỉ thực thi đúng một case. (4) Case có channel nil -> không bao giờ sẵn sàng, coi như bị vô hiệu hoá vĩnh viễn. Kỹ thuật tắt case bằng nil: khi một channel đã đóng, nếu để nguyên case <-ch trong for-select thì nó luôn sẵn sàng và trả zero liên tục -> busy loop ngốn CPU. Giải pháp: gán biến channel = nil để loại case đó khỏi các lần select sau. Ví dụ merge 2 nguồn:\n\nfunc merge(a, b <-chan int, out chan<- int) {\n\tfor a != nil || b != nil {\n\t\tselect {\n\t\tcase v, ok := <-a:\n\t\t\tif !ok { a = nil; continue } // tắt case a\n\t\t\tout <- v\n\t\tcase v, ok := <-b:\n\t\t\tif !ok { b = nil; continue } // tắt case b\n\t\t\tout <- v\n\t\t}\n\t}\n\tclose(out)\n}\n\nKhi a đóng, a=nil khiến case <-a không còn sẵn sàng; vòng lặp tiếp tục chỉ với b cho đến khi cả hai nil thì thoát và close(out)."
+  },
+  {
+   "type": "open",
+   "topic": "memory model",
+   "difficulty": "expert",
+   "q": "Liệt kê và giải thích các bảo đảm happens-before của channel trong Go memory model (bản chính thức). Nêu rõ 4 quy tắc chính (send/receive, unbuffered, close, buffered thứ k) và cho biết vì sao chúng cho phép dùng channel để đồng bộ dữ liệu chia sẻ mà không cần mutex.",
+   "code": "",
+   "options": [],
+   "answer": -1,
+   "explain": "",
+   "model": "Bốn bảo đảm happens-before của channel (Go memory model): (1) Một lần GỬI trên channel xảy-ra-trước khi lần NHẬN tương ứng (nhận cùng giá trị đó) HOÀN TẤT. Đây là quy tắc dùng nhiều nhất: mọi ghi bộ nhớ thực hiện trước khi gửi sẽ hiển thị cho goroutine sau khi nó nhận xong. (2) Việc ĐÓNG channel (close) xảy-ra-trước khi một lần nhận trả về zero value vì channel đã đóng — dùng để phát tín hiệu 'đã xong' (ví dụ đóng channel done). (3) Với channel KHÔNG buffer: lần NHẬN xảy-ra-trước khi lần GỬI tương ứng HOÀN TẤT (chiều ngược với quy tắc 1, tạo đồng bộ hai chiều — rendezvous). (4) Với channel dung lượng C: lần NHẬN thứ k xảy-ra-trước khi lần GỬI thứ (k+C) HOÀN TẤT. Quy tắc này khái quát cả unbuffered (C=0 -> nhận thứ k trước gửi thứ k) và giải thích tại sao channel có buffer cũng có thể dùng làm semaphore giới hạn số công việc đồng thời. Vì các quy tắc này thiết lập quan hệ happens-before xuyên goroutine, nên nếu goroutine A ghi biến rồi gửi/đóng channel, và goroutine B nhận rồi đọc biến đó, việc đọc chắc chắn thấy giá trị mới — không có data race, không cần mutex. Đây là triết lý 'Do not communicate by sharing memory; share memory by communicating'."
+  },
+  {
+   "type": "open",
+   "topic": "deadlock",
+   "difficulty": "expert",
+   "q": "Cho đoạn code sau bị deadlock. Giải thích chính xác nguyên nhân, cơ chế runtime phát hiện ('all goroutines are asleep'), và đưa ra ÍT NHẤT hai cách sửa khác nhau kèm giải thích.",
+   "code": "func main() {\n\tch := make(chan int)\n\tch <- 1\n\tfmt.Println(<-ch)\n}",
+   "options": [],
+   "answer": -1,
+   "explain": "",
+   "model": "Nguyên nhân: ch là unbuffered channel. Lệnh ch<-1 chạy trong chính goroutine main và block chờ một receiver. Nhưng lệnh nhận <-ch nằm ở dòng SAU trong cùng goroutine, không bao giờ được chạy tới vì main còn kẹt ở lệnh gửi. Không có goroutine nào khác để nhận, nên main block vĩnh viễn. Cơ chế phát hiện: Go runtime theo dõi số goroutine đang chạy và đang chặn. Khi TẤT CẢ goroutine đều ở trạng thái chặn (không cái nào có thể tiến triển), scheduler không còn gì để chạy và báo 'fatal error: all goroutines are asleep - deadlock!' rồi crash. Lưu ý: đây là kiểm tra toàn cục cho deadlock hoàn toàn; nó KHÔNG phát hiện deadlock cục bộ khi vẫn còn goroutine khác chạy (ví dụ một goroutine kẹt nhưng main vẫn chạy). Cách sửa: (1) Dùng goroutine cho việc gửi để gửi và nhận chạy song song:\n\nch := make(chan int)\ngo func() { ch <- 1 }()\nfmt.Println(<-ch)\n\nGoroutine phụ gửi, main nhận -> bắt tay thành công. (2) Dùng buffered channel đủ chỗ để gửi không block:\n\nch := make(chan int, 1)\nch <- 1            // không block vì buffer còn chỗ\nfmt.Println(<-ch) // lấy ra 1\n\nCả hai đều loại bỏ tình huống một goroutine vừa phải gửi vừa phải nhận tuần tự trên unbuffered channel. Nguyên tắc chung để tránh deadlock channel: đảm bảo mỗi lần gửi/nhận unbuffered đều có đối tác ở goroutine khác, hoặc dùng buffer/select+default/context để không bị chặn vô hạn."
+  }
+ ]
+}

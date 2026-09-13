@@ -1,0 +1,301 @@
+{
+  "chapter": 1,
+  "batch": "b4-maps-strings-const",
+  "questions": [
+    {
+      "type": "mc",
+      "topic": "map internals / Swiss table",
+      "difficulty": "hard",
+      "q": "Từ Go 1.24, cài đặt nội bộ của built-in map đã thay đổi. Phát biểu nào ĐÚNG NHẤT về thay đổi này?",
+      "code": "",
+      "options": [
+        "Go 1.24 thay map bucket-chain cũ bằng thiết kế Swiss table (control word + probing song song), vẫn hỗ trợ incremental growth và map phải scannable chính xác bởi GC",
+        "Go 1.24 chuyển map sang cây đỏ-đen (red-black tree) để đảm bảo độ phức tạp O(log n) cho mọi thao tác",
+        "Go 1.24 khiến thứ tự duyệt map trở nên ổn định (deterministic) theo thứ tự chèn để dễ debug",
+        "Go 1.24 loại bỏ hoàn toàn cơ chế grow/rehash vì Swiss table có kích thước cố định"
+      ],
+      "answer": 0,
+      "explain": "Go 1.24 thay engine map bằng Swiss table (mượn control word và parallel probing kiểu abseil), loại bỏ overflow bucket chain. Điểm mấu chốt cho Go: vẫn phải hỗ trợ incremental growth (tránh pause dài khi map lớn grow) và map phải precisely scannable bởi GC. B sai (không phải tree, map vẫn amortized O(1)). C sai: thứ tự duyệt vẫn ngẫu nhiên có chủ đích. D sai: vẫn có grow.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "concurrent map writes",
+      "difficulty": "hard",
+      "q": "Đoạn code sau khi chạy nhiều lần với `go run -race` (hoặc thường) sẽ có hành vi nào chắc chắn nhất?",
+      "code": "package main\n\nimport \"sync\"\n\nfunc main() {\n\tm := map[int]int{}\n\tvar wg sync.WaitGroup\n\tfor i := 0; i < 100; i++ {\n\t\twg.Add(1)\n\t\tgo func(k int) {\n\t\t\tdefer wg.Done()\n\t\t\tm[k] = k\n\t\t}(i)\n\t}\n\twg.Wait()\n}",
+      "options": [
+        "Có khả năng cao runtime phát hiện và panic 'fatal error: concurrent map writes', và fatal error này KHÔNG thể recover được",
+        "Luôn chạy thành công vì mỗi goroutine ghi một key khác nhau nên không có xung đột",
+        "Panic 'concurrent map writes' nhưng có thể bắt lại bằng recover() trong defer",
+        "Compiler từ chối biên dịch vì ghi map không có mutex bảo vệ"
+      ],
+      "answer": 0,
+      "explain": "Runtime có cờ hazard phát hiện ghi map đồng thời và ném 'fatal error: concurrent map writes'. Đây là fatal error (throw) chứ không phải panic thông thường nên recover() KHÔNG bắt được và chương trình luôn crash. Việc ghi key khác nhau không an toàn vì map không hỗ trợ concurrent write (cùng đụng vào metadata/bucket/grow). Compiler không kiểm tra được điều này lúc build.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "map value struct addressability",
+      "difficulty": "hard",
+      "q": "Đoạn code sau kết quả biên dịch/chạy thế nào?",
+      "code": "package main\n\ntype P struct{ X, Y int }\n\nfunc main() {\n\tm := map[string]P{\"a\": {1, 2}}\n\tm[\"a\"].X = 10\n\t_ = m\n}",
+      "options": [
+        "Lỗi compile: cannot assign to struct field m[\\\"a\\\"].X in map (phần tử map không addressable)",
+        "Chạy được, m[\\\"a\\\"].X trở thành 10",
+        "Panic lúc runtime vì key tồn tại nhưng field không ghi được",
+        "Chạy được nhưng thay đổi bị mất vì thao tác trên bản copy"
+      ],
+      "answer": 0,
+      "explain": "Phần tử map KHÔNG addressable (không lấy được &m[k]), nên không thể gán trực tiếp vào field của struct value trong map. Đây là lỗi compile-time, không phải runtime. Muốn sửa phải: lấy ra biến tạm, sửa, gán lại (v := m[\"a\"]; v.X = 10; m[\"a\"] = v) hoặc dùng map[string]*P.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "comma-ok / zero value",
+      "difficulty": "hard",
+      "q": "Cho map các con trỏ. Output của chương trình là gì?",
+      "code": "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tm := map[string]*int{}\n\tv, ok := m[\"missing\"]\n\tfmt.Println(v == nil, ok)\n\tn := m[\"missing\"]\n\tfmt.Println(n == nil)\n}",
+      "options": [
+        "true false\\ntrue",
+        "false true\\nfalse",
+        "true true\\ntrue",
+        "Panic: nil pointer dereference"
+      ],
+      "answer": 0,
+      "explain": "Đọc key không tồn tại trả về zero value của value type. Với *int zero value là nil. Dạng comma-ok cho ok=false vì key không có. Vậy dòng 1: 'true false'. Dòng 2 chỉ lấy value (nil) nên 'true'. Không có dereference nên không panic.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "map iteration order",
+      "difficulty": "hard",
+      "q": "Phát biểu nào ĐÚNG về thứ tự duyệt (range) một map trong Go?",
+      "code": "",
+      "options": [
+        "Thứ tự duyệt được cố ý ngẫu nhiên hoá (randomized) qua các lần range, kể cả trên cùng một map không đổi, để lập trình viên không phụ thuộc vào thứ tự",
+        "Thứ tự luôn theo thứ tự chèn key",
+        "Thứ tự luôn được sắp tăng dần theo giá trị hash của key",
+        "Thứ tự cố định trong một lần chạy chương trình nhưng đổi giữa các lần chạy"
+      ],
+      "answer": 0,
+      "explain": "Spec Go quy định thứ tự range map là không xác định, và runtime CỐ Ý random hoá điểm bắt đầu duyệt mỗi lần range (ngay cả hai vòng range liên tiếp trên cùng map) để tránh code phụ thuộc thứ tự. B, C sai. D sai vì random đổi ngay trong cùng một lần chạy, không chỉ giữa các lần chạy.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "delete during range",
+      "difficulty": "hard",
+      "q": "Về việc xoá và thêm key khi đang range map, phát biểu nào ĐÚNG theo Go spec?",
+      "code": "",
+      "options": [
+        "Xoá key khi đang range là hợp lệ: nếu key chưa được duyệt tới thì sẽ không xuất hiện; nhưng THÊM key mới thì có thể được duyệt hoặc bị bỏ qua (không xác định)",
+        "Cả xoá và thêm key khi range đều gây panic 'map modified during iteration'",
+        "Xoá key gây fatal error concurrent map writes vì range coi là đọc",
+        "Thêm/xoá key khi range luôn được phản ánh đầy đủ và deterministic trong cùng vòng lặp"
+      ],
+      "answer": 0,
+      "explain": "Spec Go: sửa map trong lúc range là an toàn về mặt ngữ nghĩa (không panic khi cùng một goroutine). Nếu một entry bị xoá trước khi được duyệt tới, nó sẽ không được sinh ra. Nếu một entry được tạo trong lúc range, entry đó CÓ THỂ được sinh ra hoặc bị bỏ qua, tuỳ hiện thực. B, C sai (không panic, không fatal error trong cùng goroutine). D sai vì không đảm bảo.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "string len bytes vs runes",
+      "difficulty": "hard",
+      "q": "Output của chương trình?",
+      "code": "package main\n\nimport (\n\t\"fmt\"\n\t\"unicode/utf8\"\n)\n\nfunc main() {\n\ts := \"caf\\u00e9\"\n\tfmt.Println(len(s), utf8.RuneCountInString(s))\n}",
+      "options": [
+        "5 4",
+        "4 4",
+        "4 5",
+        "5 5"
+      ],
+      "answer": 0,
+      "explain": "'café' gồm c, a, f (mỗi ký tự 1 byte) và 'é' (U+00E9) được mã hoá UTF-8 thành 2 byte (0xC3 0xA9). len(s) đếm số BYTE = 3 + 2 = 5. utf8.RuneCountInString đếm số ký tự (rune) = 4. Đây là điểm bẫy kinh điển: len(string) là số byte, không phải số ký tự.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "range over string yields runes",
+      "difficulty": "hard",
+      "q": "Output của chương trình khi range trên string chứa ký tự đa byte?",
+      "code": "package main\n\nimport \"fmt\"\n\nfunc main() {\n\ts := \"a\\u00e9b\"\n\tfor i, r := range s {\n\t\tfmt.Printf(\"%d:%c \", i, r)\n\t}\n}",
+      "options": [
+        "0:a 1:é 3:b ",
+        "0:a 1:é 2:b ",
+        "0:a 1:é 3:b 4: (thêm một ký tự lỗi)",
+        "0:a 2:é 4:b "
+      ],
+      "answer": 0,
+      "explain": "range trên string decode UTF-8 và trả về (index BYTE của rune, rune). 'a' ở byte 0, 'é' (2 byte) ở byte 1, nên 'b' ở byte 3. Index nhảy từ 1 -> 3 vì 'é' chiếm 2 byte. Kết quả: '0:a 1:é 3:b '. Lưu ý index là vị trí byte chứ không phải số thứ tự ký tự.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "[]byte vs []rune conversion",
+      "difficulty": "hard",
+      "q": "Cho string đa byte, output của đoạn code?",
+      "code": "package main\n\nimport \"fmt\"\n\nfunc main() {\n\ts := \"h\\u00ea\" // \"hê\", ê = U+00EA\n\tb := []byte(s)\n\tr := []rune(s)\n\tfmt.Println(len(b), len(r))\n}",
+      "options": [
+        "3 2",
+        "2 2",
+        "3 3",
+        "2 3"
+      ],
+      "answer": 0,
+      "explain": "'hê' = 'h' (1 byte) + 'ê' U+00EA (2 byte UTF-8) => len([]byte) = 3. []rune tách theo ký tự Unicode => 2 phần tử. Chuyển string->[]byte hay string->[]rune đều CẤP PHÁT bộ nhớ mới và copy (vì string immutable), []rune còn tốn thêm chi phí decode UTF-8 sang int32.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "string immutability & indexing",
+      "difficulty": "hard",
+      "q": "Đoạn code sau như thế nào?",
+      "code": "package main\n\nimport \"fmt\"\n\nfunc main() {\n\ts := \"hello\"\n\tc := s[0]\n\tfmt.Printf(\"%T %v\\n\", c, c)\n}",
+      "options": [
+        "uint8 104",
+        "string h",
+        "rune 104",
+        "int32 104"
+      ],
+      "answer": 0,
+      "explain": "Index vào string trả về BYTE thứ i, kiểu byte (alias của uint8), KHÔNG phải string hay rune. 'h' có mã ASCII 104. Nếu muốn ký tự dạng rune phải range hoặc []rune(s)[0]. Ngoài ra s[0] = 'x' sẽ lỗi compile vì string immutable.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "iota typed/untyped const",
+      "difficulty": "hard",
+      "q": "Output của chương trình?",
+      "code": "package main\n\nimport \"fmt\"\n\nconst (\n\t_  = iota\n\tKB = 1 << (10 * iota)\n\tMB\n\tGB\n)\n\nfunc main() {\n\tfmt.Println(KB, MB, GB)\n}",
+      "options": [
+        "1024 1048576 1073741824",
+        "0 1 2",
+        "1024 2048 3072",
+        "1 1024 1048576"
+      ],
+      "answer": 0,
+      "explain": "iota tăng theo dòng trong const block, bắt đầu 0. Dòng '_ = iota' -> iota=0. KB dòng iota=1 => 1<<10 = 1024. MB lặp lại biểu thức với iota=2 => 1<<20 = 1048576. GB iota=3 => 1<<30 = 1073741824. Các dòng sau kế thừa biểu thức của dòng trên khi bị bỏ trống.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "constant overflow compile",
+      "difficulty": "expert",
+      "q": "Đoạn code sau kết quả thế nào?",
+      "code": "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tconst big = 1 << 40\n\tvar x int32 = big\n\tfmt.Println(x)\n}",
+      "options": [
+        "Lỗi compile: constant 1099511627776 overflows int32",
+        "In ra 0 vì bị tràn wrap-around lúc runtime",
+        "In ra 1099511627776 vì Go tự nới kiểu",
+        "Lỗi compile: shift count too large"
+      ],
+      "answer": 0,
+      "explain": "big là untyped constant giá trị 2^40 = 1099511627776. Khi gán vào int32, Go kiểm tra overflow LÚC COMPILE và báo lỗi 'constant ... overflows int32'. Untyped constant có độ chính xác tuỳ ý nên bản thân const không tràn; chỉ khi ép vào kiểu cụ thể mới kiểm tra. Không có wrap-around runtime cho hằng.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "untyped const default type",
+      "difficulty": "expert",
+      "q": "Output/kết quả của chương trình?",
+      "code": "package main\n\nimport \"fmt\"\n\nconst c = 1.0\n\nfunc main() {\n\ti := c\n\tfmt.Printf(\"%T\\n\", i)\n}",
+      "options": [
+        "float64",
+        "int",
+        "float32",
+        "Lỗi compile: cannot use 1.0 as int"
+      ],
+      "answer": 0,
+      "explain": "c là untyped floating-point constant. Khi gán vào biến bằng := (không chỉ định kiểu), untyped constant nhận DEFAULT TYPE của nó. Default type của untyped float là float64 (không phải float32). Nếu c = 1 (untyped int) thì i sẽ là int. Đây là bẫy về default type: int, rune(int32), float64, complex128, string, bool tuỳ loại literal.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "sync.Map use cases",
+      "difficulty": "hard",
+      "q": "Theo tài liệu sync.Map, hai trường hợp nào sync.Map tối ưu hơn map+Mutex thông thường?",
+      "code": "",
+      "options": [
+        "(1) Key ghi một lần rồi đọc nhiều lần (cache chỉ tăng); (2) Nhiều goroutine đọc/ghi/sửa các tập key rời nhau (disjoint)",
+        "(1) Ghi rất nhiều vào cùng vài key nóng; (2) Cần duyệt map theo thứ tự chèn",
+        "(1) Map nhỏ dưới 10 phần tử; (2) Cần lấy độ dài chính xác nhanh với Len()",
+        "(1) Cần transaction nhiều key nguyên tử; (2) Cần typed key/value không cần interface{}"
+      ],
+      "answer": 0,
+      "explain": "Doc sync.Map nêu 2 trường hợp: (1) entry chỉ ghi một lần nhưng đọc nhiều lần (append-only cache), (2) nhiều goroutine thao tác trên các tập key không giao nhau — giảm tranh chấp lock. Ngoài 2 trường hợp này thì map+RWMutex thường nhanh hơn và type-safe hơn. Nhược điểm sync.Map: dùng interface{} (boxing/allocation, mất type safety), không có Len(), tốn bộ nhớ hơn cho use case ghi nhiều.",
+      "model": ""
+    },
+    {
+      "type": "mc",
+      "topic": "map key comparability",
+      "difficulty": "expert",
+      "q": "Loại nào KHÔNG thể dùng làm key của map (gây lỗi compile), và điều gì xảy ra với key là struct chứa field so sánh được?",
+      "code": "",
+      "options": [
+        "Slice, map, và func không dùng làm key được (không comparable); struct chỉ gồm các field comparable thì dùng được và so sánh theo từng field",
+        "Chỉ có slice là không dùng được; map và func vẫn làm key bình thường",
+        "Mọi struct đều không dùng làm key được vì struct không comparable",
+        "Interface không bao giờ dùng làm key được vì kiểu động thay đổi runtime"
+      ],
+      "answer": 0,
+      "explain": "Key map phải comparable (==). Slice, map, func KHÔNG comparable -> lỗi compile khi dùng làm key. Struct/array chỉ gồm field comparable thì comparable và so sánh field-by-field, dùng làm key hợp lệ. Interface CÓ THỂ làm key (so sánh theo type động + value), nhưng nếu giá trị động là loại không comparable (vd slice) thì PANIC lúc runtime. Vậy D sai.",
+      "model": ""
+    },
+    {
+      "type": "open",
+      "topic": "map grow / incremental rehash",
+      "difficulty": "expert",
+      "q": "Giải thích cơ chế grow (tăng kích thước) của map trong Go: khi nào trigger grow, tại sao dùng incremental/evacuation thay vì rehash toàn bộ một lần, và Swiss table của Go 1.24 xử lý grow tăng dần ra sao. Nêu hệ quả với con trỏ tới phần tử.",
+      "code": "",
+      "options": [],
+      "answer": -1,
+      "explain": "",
+      "model": "Trigger grow khi load factor vượt ngưỡng (số phần tử/số bucket quá cao) hoặc có quá nhiều overflow bucket (ở thiết kế cũ). Go dùng grow TĂNG DẦN (incremental): khi grow, cấp bảng mới lớn gấp đôi nhưng KHÔNG di chuyển toàn bộ ngay — mỗi thao tác write/delete sẽ evacuate dần vài bucket từ bảng cũ sang mới. Mục đích tránh pause dài O(n) khi map lớn, phân bổ chi phí đều ra nhiều thao tác (amortized). Trong quá trình này map giữ cả oldbuckets và newbuckets. Swiss table Go 1.24 tổ chức map thành nhiều 'group' 8 slot với control word; để đáp ứng yêu cầu Go, cài đặt được thiết kế lại để hỗ trợ incremental growth (khác abseil vốn grow một lần) và để GC quét chính xác. Hệ quả quan trọng: vì phần tử có thể bị di chuyển địa chỉ khi grow/evacuate, Go KHÔNG cho lấy địa chỉ phần tử map (&m[k] lỗi compile). Nếu cần con trỏ ổn định, phải dùng map[K]*V để value nằm ngoài bảng map."
+    },
+    {
+      "type": "open",
+      "topic": "modify struct value in map",
+      "difficulty": "expert",
+      "q": "Vì sao không thể viết m[k].Field = v khi value của map là struct? Trình bày đầy đủ nguyên nhân (liên quan addressability) và các cách khắc phục đúng, so sánh ưu nhược điểm.",
+      "code": "",
+      "options": [],
+      "answer": -1,
+      "explain": "",
+      "model": "Nguyên nhân: phần tử map KHÔNG addressable — không tồn tại &m[k]. Lý do sâu xa là map có thể grow/rehash và di chuyển phần tử trong bộ nhớ, nên runtime không đảm bảo một địa chỉ cố định cho phần tử; cho phép lấy địa chỉ sẽ dẫn tới con trỏ dangling. Vì m[k] không addressable nên m[k].Field = v (đòi hỏi phần LHS addressable) bị compiler từ chối. Các cách khắc phục: (1) Đọc ra biến tạm, sửa, gán lại: v := m[k]; v.Field = x; m[k] = v. Ưu: đơn giản, value nằm inline trong map, cache-friendly. Nhược: copy toàn bộ struct 2 lần, tốn nếu struct lớn, không an toàn nếu nhiều goroutine. (2) Dùng map[K]*T: m[k].Field = x hợp lệ vì m[k] là con trỏ (dereference cho ra addressable). Ưu: sửa field trực tiếp, không copy, con trỏ ổn định. Nhược: thêm một lần cấp phát/heap escape cho mỗi value, thêm indirection (kém cache locality), phải kiểm tra nil. (3) Với map[K][]T hay map value là type có method con trỏ, cân nhắc tương tự. Nên chọn *T khi struct lớn hoặc cần sửa thường xuyên; chọn value inline khi struct nhỏ và ghi ít."
+    },
+    {
+      "type": "open",
+      "topic": "string builder & conversion cost",
+      "difficulty": "expert",
+      "q": "Nối chuỗi trong vòng lặp bằng s += ... có vấn đề gì về hiệu năng do string immutable? So sánh strings.Builder, []byte, và bytes.Buffer. Giải thích chi phí chuyển đổi string<->[]byte và khi nào compiler tối ưu tránh copy.",
+      "code": "",
+      "options": [],
+      "answer": -1,
+      "explain": "",
+      "model": "String là immutable byte sequence, nên s += x tạo string MỚI mỗi lần: cấp phát vùng nhớ mới kích thước len(s)+len(x) rồi copy cả hai. Trong vòng lặp n lần độ dài tăng dần => tổng chi phí O(n^2) về copy và tạo rác GC lớn. Giải pháp: strings.Builder tích luỹ vào []byte nội bộ, tăng dung lượng theo cấp số (amortized O(n)), và String() trả về string KHÔNG copy (dùng unsafe nội bộ để tránh cấp phát); nên gọi Grow() để preallocate. bytes.Buffer tương tự nhưng thiên về I/O và String() có copy; Builder tối ưu hơn cho ghép chuỗi thuần. Tự quản []byte rồi string(b) ở cuối cũng tốt nhưng string(b) sẽ COPY (vì []byte mutable, string immutable — phải copy để bảo toàn bất biến); tương tự []byte(s) cũng copy. Compiler có một số tối ưu tránh copy trong ngữ cảnh chỉ đọc: ví dụ []byte(s) làm key khi tra m[string(b)] (chuyển []byte->string tạm không cấp phát), range over string, hoặc so sánh — runtime nhận biết string tạm không escape nên không copy. Nhưng nói chung phải giả định chuyển đổi string<->[]byte là có copy trừ các trường hợp compiler đặc biệt tối ưu."
+    },
+    {
+      "type": "open",
+      "topic": "iota advanced patterns",
+      "difficulty": "expert",
+      "q": "Trình bày các đặc tính của iota: giá trị reset theo mỗi const block, cách bỏ qua giá trị bằng _, cách tạo bitmask flags, và điểm khác biệt giữa typed constant (const x T = ...) với untyped constant về việc gán/so sánh với các kiểu khác nhau.",
+      "code": "",
+      "options": [],
+      "answer": -1,
+      "explain": "",
+      "model": "iota là bộ đếm dòng trong MỖI const block, bắt đầu 0 và tăng 1 mỗi dòng ConstSpec (không phải mỗi identifier trên cùng dòng — cùng dòng chung một giá trị iota). Reset về 0 ở mỗi const block mới. Có thể bỏ giá trị bằng _ (vd _ = iota để bỏ 0). Khi một dòng const bỏ trống biểu thức, nó lặp lại biểu thức của dòng trước với iota mới — nền tảng cho pattern như KB/MB/GB (1 << (10*iota)). Bitmask flags: FlagA = 1 << iota, FlagB, FlagC... sinh 1,2,4,8 để OR/AND. Typed vs untyped: 'const x = 5' là untyped constant, có thể dùng ở bất cứ ngữ cảnh nào cần int/float/... tương thích mà không cần ép kiểu, và có độ chính xác tuỳ ý (arbitrary precision) khi tính toán. 'const x int32 = 5' là typed — chỉ tương thích với int32; gán vào int khác kiểu sẽ lỗi compile phải ép rõ. Untyped constant khi cần một kiểu cụ thể (gán vào biến) sẽ dùng default type (int, float64, rune, complex128, bool, string). Overflow chỉ bị kiểm tra khi untyped constant được chuyển sang một typed context không chứa nổi giá trị (kiểm tra lúc compile)."
+    },
+    {
+      "type": "open",
+      "topic": "sync.Map drawbacks & alternatives",
+      "difficulty": "expert",
+      "q": "Phân tích chi tiết vì sao sync.Map không nên là lựa chọn mặc định thay cho map+RWMutex. Trình bày cơ chế read/dirty bên trong sync.Map, chi phí do interface{}, việc thiếu Len(), và cách bạn benchmark để quyết định.",
+      "code": "",
+      "options": [],
+      "answer": -1,
+      "explain": "",
+      "model": "sync.Map dùng hai cấu trúc bên trong: một 'read' map (atomic, gần như lock-free cho đọc key đã tồn tại) và một 'dirty' map (được bảo vệ bởi Mutex, chứa key mới ghi). Khi đọc trúng read map thì không cần lock nên rất nhanh; nhưng khi ghi key mới hoặc read map miss nhiều lần sẽ phải khoá Mutex và có lúc promote dirty->read (copy toàn bộ). Nhược điểm: (1) API dùng interface{} (any) cho cả key lẫn value => boxing, cấp phát heap, escape, và MẤT type safety (phải type-assert, dễ lỗi runtime). (2) Không có Len() hay cách lấy kích thước rẻ; chỉ có Range (không nhất quán tuyệt đối trong lúc thay đổi). (3) Với workload ghi nhiều hoặc key thay đổi liên tục, cơ chế read/dirty phản tác dụng: liên tục promote/copy làm chậm hơn map+Mutex. (4) Tốn nhiều bộ nhớ hơn (giữ 2 bản). sync.Map chỉ thắng ở 2 use case doc nêu: entry write-once-read-many, và các goroutine thao tác tập key rời nhau. Cách quyết định: viết benchmark (testing.B) mô phỏng đúng tỷ lệ read/write và mức tranh chấp thực tế (b.RunParallel), so map+sync.RWMutex, map+sync.Mutex và sync.Map; đo ns/op, allocs/op, chạy với -race và GOMAXPROCS khác nhau. Mặc định nên bắt đầu bằng map+RWMutex (type-safe, đơn giản) và chỉ chuyển sang sync.Map khi benchmark chứng minh có lợi."
+    }
+  ]
+}
