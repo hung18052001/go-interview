@@ -29,13 +29,13 @@ git commit -m "Sổ tay ôn phỏng vấn Go microservices"
 gh repo create go-interview --public --source=. --push
 
 # Bật GitHub Pages từ nhánh main:
-gh api -X POST repos/hungnguyen010518/go-interview/pages \
+gh api -X POST repos/hung18052001/go-interview/pages \
   -f 'source[branch]=main' -f 'source[path]=/'
 ```
 
 Sau ~1 phút, trang sẽ chạy tại:
 
-    https://hungnguyen010518.github.io/go-interview/
+    https://hung18052001.github.io/go-interview/
 
 ### Hoặc bật Pages bằng giao diện web
 
